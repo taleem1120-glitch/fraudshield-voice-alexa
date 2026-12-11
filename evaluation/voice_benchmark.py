@@ -18,7 +18,8 @@ def score(rows):
                 fpr=fp/(fp+tn), fnr=fn/(fn+tp))
 
 
-cases = json.loads(Path(__file__).with_name("voice_cases.json").read_text())
+cases_path = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).with_name("voice_cases.json")
+cases = json.loads(cases_path.read_text())
 results = []
 for language, expected, speech in cases:
     baseline = triage(speech)
@@ -31,7 +32,7 @@ for language, expected, speech in cases:
         "This request has warning signs", "توجد إشارات تستحق الانتباه"))
     results.append((language, expected, baseline_alert, candidate_alert))
 
-for subset in ("en", "ar", "all"):
+for subset in (*dict.fromkeys(row[0] for row in results), "all"):
     rows = [row for row in results if subset == "all" or row[0] == subset]
     print(json.dumps({"subset": subset, "cases": len(rows),
                       "baseline": score([(r[1], r[2]) for r in rows]),

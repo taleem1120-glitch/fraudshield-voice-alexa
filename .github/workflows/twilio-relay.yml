@@ -17,3 +17,5 @@ jobs:
           python-version: '3.12'
       - run: python -m unittest discover -v
       - run: python evaluation/voice_benchmark.py
+      - run: python evaluation/voice_benchmark.py evaluation/voice_dialect_cases.json
+      - run: python evaluation/compare_models.py

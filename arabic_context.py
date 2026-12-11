@@ -1,0 +1,37 @@
+"""Conservative request cues for Arabic and mixed-language voice transcripts."""
+import re
+
+from voice_intent import words
+
+REQUEST = re.compile(
+    r"\b(?:طلب(?:وا|ت|ني)?|يطلب|طالبني|يريد(?:ون)?|يبغ(?:ي|ون)|يبي|تبي|يريدني|قال(?:وا| لي)?|"
+    r"ك(?:ال|الوا)|گ(?:ال|الوا)|گلي|قالي|ارسل|ارسلي|ابعث|دز|دزلي|حول|حولي|عطني|عطيني|"
+    r"انطي(?:ني)?|نطيني|اعطي(?:ني)?|اقرا|اقرالي|ادفع|اودع|اشحن|send|read|share|transfer)\b"
+)
+CREDENTIAL = re.compile(
+    r"\b(?:رمز (?:التحقق|الدخول|امان)|كود (?:التحقق|الدخول)|كلمه (?:المرور|السر)|"
+    r"كلمة (?:المرور|السر)|(?:الكود|الرمز) (?:الي|اللي) (?:وصلك|وصلني|اجاك)|"
+    r"رقم التحقق|باسورد|باسوورد|password|passcode|otp)\b"
+)
+PAYMENT = re.compile(
+    r"\b(?:المال|مبلغ|فلوس(?:ك|ي)?|مبلغ|دفعة|رسوم|رصيد|ايداع|إيداع|"
+    r"المبلغ|الفلوس|حوالة|دفعة|money|funds|usdt|deposit|fee)\b"
+)
+RETURN = re.compile(
+    r"\b(?:مضمون(?:ة|ه)?|ارباح|ربح|عوائد|استثمار|الاستثمار|اضاعف|يضاعف|نضاعف|تضاعف|تتضاعف|"
+    r"اسحب ارباح|سحب الارباح|سحب ارباح|guaranteed|profits|investment|double)\b"
+)
+SELF_SERVICE = re.compile(
+    r"\b(?:بنفسي|بنفسى|غيرت|بدلت|حدثت|سجلت الدخول|دخلت حسابي|بدون طلب|دون طلب)\b"
+)
+
+
+def contextual_intent(message):
+    """Return (intent, self-service cue) without preserving any caller data."""
+    normalized = " ".join(words(message))
+    requested = REQUEST.search(normalized)
+    if requested and CREDENTIAL.search(normalized):
+        return "credential_request", False
+    if requested and PAYMENT.search(normalized) and RETURN.search(normalized):
+        return "investment_offer", False
+    return None, bool(not requested and SELF_SERVICE.search(normalized))

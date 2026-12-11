@@ -56,3 +56,24 @@ Before submitting, document where to call, language selection, synthetic phrases
 
 - [Organizer credit form](https://forms.gle/31np6HKwna7f36hx7)
 - [Twilio trial terms](https://www.twilio.com/docs/usage/trials)
+
+## Dialect evaluation and trial status
+
+The current adapter recognizes contextual credential and payment requests across Arabic spellings, Iraqi and Gulf expressions, and mixed English–Arabic messages. A self-service cue suppresses only an additional Arabic model escalation when no request cue exists. Earlier deterministic safeguards take precedence. The project-owned dialect probes are separate from training, with no external annotator or audio transcription.
+
+Run:
+- `python evaluation/voice_benchmark.py` (the unchanged original transcript set)
+- `python evaluation/voice_benchmark.py evaluation/voice_dialect_cases.json` (20 additional probes)
+- `python evaluation/compare_models.py` (word versus character n-gram Naive Bayes, model-only)
+
+Character n-grams are an offline experiment and are not selected by the call adapter. The small probe set is insufficient to decide deployment thresholds. Neither recall on lightly corrupted text nor precision in field calls has been established. The degraded-text probes are manually created variations, not measured speech-to-text errors.
+
+The account owner reported an active trial with 75 voice minutes and a submitted $25 promotional credit request. Approval remains pending. Twilio trial documentation lists Media Streams free units. Trial restrictions and expiration still apply. A bidirectional Media Streams experiment would also need an approved local ASR/TTS stack, a signed WSS endpoint, verified trial caller eligibility and an explicit check of the console's remaining free quotas. No calls or account upgrades were performed. The contest credit expiry and separate judge-access obligation remain unresolved.
+
+## Secure GitHub environment binding
+
+When an approved isolated deployment is ready, in the fork open **Settings → Environments**, define a protected development environment, and restrict deployments to the authorized commercial branch. Under **Environment secrets**, add `TWILIO_AUTH_TOKEN` directly in GitHub. Under **Environment variables**, add the exact public WSS endpoint as `TWILIO_RELAY_URL`. If a later approved provisioning workflow genuinely needs the Account SID, store it in that environment and expose it only to the provisioning step. The relay itself does not need it.
+
+Use a separately reviewed, manually dispatched workflow referencing that environment. Bind the secret with `${{ secrets.TWILIO_AUTH_TOKEN }}` and the endpoint with `${{ vars.TWILIO_RELAY_URL }}` as step environment variables, avoiding arguments, logs and artifacts. Offline CI does not need credentials. Do not paste values into tickets, chat, branch content, or workflow logs. Confirm ingress authorization, correct public URL, signed handshake, and remaining free trial limits before exercising the isolated number.
+
+Obtain written confirmation from the organizer for judge access through February 16 before supplying a trial or promotional number. No purchase or upgrade is implied by these instructions.

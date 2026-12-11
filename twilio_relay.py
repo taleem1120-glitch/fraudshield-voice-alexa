@@ -9,6 +9,7 @@ import re
 from urllib.parse import urlsplit
 
 from agentic import follow_up_advice, triage
+from arabic_context import contextual_intent
 from voice_intent import ARABIC, MODEL, words
 
 MAX_FRAME = 8192
@@ -31,7 +32,11 @@ AR_GUIDANCE = {
     "investment_offer_yes": "أوقف المدفوعات الإضافية، واحتفظ بالسجلات، واتصل بمصرفك عبر رقمه الرسمي.",
     "investment_offer_other": "لا تحول الأموال ولا تدفع رسوم سحب. تحقق من الجهة عبر مصدر مستقل.",
 }
-AR_ANSWERS = {"نعم": "yes", "اي": "yes", "لا": "no", "لا اعلم": "not sure", "لست متاكدا": "not sure"}
+AR_ANSWERS = {
+    "نعم": "yes", "اي": "yes", "ايوه": "yes", "اي نعم": "yes",
+    "لا": "no", "كلا": "no", "لا اعلم": "not sure", "لست متاكدا": "not sure",
+    "ما ادري": "not sure", "ما اعرف": "not sure",
+}
 AR_STOP = {"توقف", "انه المكالمة", "مع السلامة"}
 
 
@@ -95,7 +100,8 @@ class RelaySession:
         route = report.get("agent_route")
         level = report.get("risk_level")
         if route not in {"credential_request", "investment_offer"}:
-            predicted = MODEL.predict(speech)
+            cue, self_service = contextual_intent(speech) if ARABIC.search(speech) else (None, False)
+            predicted = cue or (None if self_service else MODEL.predict(speech))
             if predicted in {"credential_request", "investment_offer"}:
                 route = predicted
         self.pending = {"agent_route": route} if route in {"credential_request", "investment_offer"} else None

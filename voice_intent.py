@@ -50,15 +50,16 @@ def words(message):
 class IntentModel:
     """Multinomial Naive Bayes with Laplace smoothing and abstention."""
 
-    def __init__(self, training):
-        self.counts = {label: Counter(word for example in examples for word in words(example))
+    def __init__(self, training, features=words):
+        self.features = features
+        self.counts = {label: Counter(word for example in examples for word in features(example))
                        for label, examples in training.items()}
         self.vocabulary = set().union(*self.counts.values())
         self.denominators = {label: sum(count.values()) + len(self.vocabulary)
                              for label, count in self.counts.items()}
 
     def predict(self, message):
-        known = Counter(word for word in words(message) if word in self.vocabulary)
+        known = Counter(word for word in self.features(message) if word in self.vocabulary)
         if len(known) < 2:
             return None
         scores = {label: sum(min(frequency, 2) * log((count[word] + 1) / self.denominators[label])

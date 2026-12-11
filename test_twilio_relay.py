@@ -119,3 +119,25 @@ class BilingualRelayTests(unittest.TestCase):
     def test_model_abstains_on_unseen_words(self):
         from voice_intent import MODEL
         self.assertIsNone(MODEL.predict("quokka aardvark zephyr"))
+
+
+class DialectContextTests(unittest.TestCase):
+    def setUp(self):
+        from twilio_relay import RelaySession
+        self.session = RelaySession()
+        self.session.handle(SETUP)
+
+    def test_iraqi_and_gulf_requests_with_safe_followup(self):
+        self.assertIn("لا تشارك", self.session.handle(prompt("گالي دز الكود اللي وصلك")))
+        self.assertIsNone(self.session.handle({"type": "interrupt"}))
+        self.assertIn("راجع الحساب", self.session.handle(prompt("ما أدري")))
+        self.assertIn("أوقف التحويل", self.session.handle(prompt("يبغى أحول رسوم عشان أسحب أرباح")))
+
+    def test_mixed_transcript_and_secret_are_not_repeated(self):
+        response = self.session.handle(prompt("ارسل OTP 123456 وبعدين سجل دخول"))
+        self.assertIn("لا تشارك", response)
+        self.assertNotIn("123456", response)
+
+    def test_arabic_self_service_stays_general_without_overriding_a_request(self):
+        self.assertIn("هذا الفحص", self.session.handle(prompt("بدلت كلمة المرور بنفسي")))
+        self.assertIn("لا تشارك", self.session.handle(prompt("بدلت كلمة المرور بنفسي لكن شخص طلب كلمة السر")))

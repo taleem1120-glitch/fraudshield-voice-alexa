@@ -19,3 +19,40 @@ Configure the isolated number's TwiML with `<Response><Connect><ConversationRela
 - [Official rules](https://twilio.devpost.com/rules)
 - [ConversationRelay onboarding](https://www.twilio.com/docs/voice/conversationrelay/onboarding)
 - [WebSocket messages](https://www.twilio.com/docs/voice/conversationrelay/websocket-messages)
+
+## Bilingual model and safety routing
+
+```mermaid
+flowchart LR
+    A[Caller] --> B[Twilio Conversation Relay]
+    B --> C[Signed WebSocket and per-call state]
+    C --> D[Deterministic triage]
+    C --> E[Local intent model]
+    D --> F[Allowlisted response selection]
+    E --> F
+    F --> B
+```
+
+The adapter runs a local multinomial Naive Bayes classifier trained from 24 repository-authored English and Arabic examples in `voice_intent.py`. It abstains on insufficient recognized terms or low model preference. Deterministic credential and investment routes take priority. The model selects a known intent only. It has no tool access, does not generate caller-facing text, and makes no provider calls. Existing English triage remains in place. Arabic and English guidance is written in the adapter. Call context stores the language and pending category only. Incomplete prompts and interrupt notifications leave the current question available.
+
+Configure an appropriate Conversation Relay STT/TTS language in the isolated TwiML for each language trial. Bidirectional speech language switching and actual voice quality are unverified. This branch adds local model inference and a signed transport. It does not establish live Twilio or judging acceptance.
+
+Run `python evaluation/voice_benchmark.py` for baseline and candidate confusion counts. The 24 probes are separate from the training examples and were authored for this project, not independently annotated. They exercise alert behavior on transcripts. They do not represent call audio, population accuracy or a stable performance claim. The candidate scored 6 TP, 3 FP, 6 FN and 9 TN. Arabic recall remains low on these probes and needs independent testing before a field pilot.
+
+## Credit and judge access
+
+The official credit form describes $25 equivalent in supported billing currencies. The rules require applying a promo code during account upgrade or to an already upgraded account. Trial signup does not require a card. No cardless upgrade or risk-free paid-account configuration was verified. The promo deadline is January 25, 2027 at 5 PM Pacific, while judge access must remain free and unrestricted through February 16, 2027 at 5 PM Pacific. This does not establish credit redemption, balance coverage through judging or an eligible unrestricted number.
+
+Media Streams is permitted by the rules and listed among the trial's free units. It is a candidate for limited prototyping with a local speech stack. A judge-accessible zero-cost service, Arabic and English speech validation, and account-specific restrictions remain open. Agent Connect and Elastic SIP Trunking are also permitted. Their end-to-end zero-cost availability was not verified.
+
+### Judge demonstration draft
+
+- 0:00–0:20 | State the scam-triage problem and show the synthetic test number.
+- 0:20–1:10 | Run a credential scam scenario, interrupt the answer and confirm follow-up guidance.
+- 1:10–2:00 | Run a separate Arabic scenario using the corresponding speech profile, then end the call.
+- 2:00–2:30 | Show the local model route and deterministic response boundary. Share only measured live latency and exclude sensitive information.
+
+Before submitting, document where to call, language selection, synthetic phrases, expected outputs and the actual access window. Test the number independently from the entrant account. Document the new transport, bilingual guidance, local model and security tests as changes introduced during the hackathon period.
+
+- [Organizer credit form](https://forms.gle/31np6HKwna7f36hx7)
+- [Twilio trial terms](https://www.twilio.com/docs/usage/trials)

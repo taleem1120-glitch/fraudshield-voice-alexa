@@ -9,6 +9,7 @@ import re
 from urllib.parse import urlsplit
 
 from agentic import follow_up_advice, triage
+from voice_intent import ARABIC, MODEL, words
 
 MAX_FRAME = 8192
 MAX_PROMPT = 1000
@@ -18,21 +19,43 @@ INTRO = ("This is FraudShield Voice. Describe a suspicious message without sayin
          "password, verification code, account number or name. Say stop to end.")
 
 
+AR_GUIDANCE = {
+    "intro": "هذه خدمة فروود شيلد فويس. صف الرسالة المشبوهة دون ذكر رمز أو كلمة مرور أو بيانات شخصية. قل توقف للإنهاء.",
+    "empty": "صف الطلب المشبوه دون ذكر تفاصيل شخصية.",
+    "credential_request": "لا تشارك رمز التحقق أو كلمة المرور. افتح تطبيق الجهة الرسمي. هل شاركت الرمز؟ قل نعم أو لا أو لا أعلم، ولا تذكر الرمز.",
+    "investment_offer": "أوقف التحويل وتحقق من الجهة عبر مصدر مستقل. هل أرسلت مالاً؟ قل نعم أو لا أو لا أعلم، ولا تذكر بيانات مالية.",
+    "risk": "توجد إشارات تستحق الانتباه. تحقق من الطلب عبر قناة رسمية مستقلة. قل توقف للإنهاء.",
+    "general": "هذا الفحص لا يثبت أن الطلب آمن. تحقق من الطلب المفاجئ عبر التطبيق أو الموقع الرسمي. قل توقف للإنهاء.",
+    "credential_request_yes": "غيّر كلمة المرور عبر الموقع الرسمي، وراجع الجلسات النشطة، واتصل بفريق الاحتيال لدى الجهة.",
+    "credential_request_other": "لا ترد على المرسل ولا تشارك أي رمز. راجع الحساب عبر التطبيق الرسمي.",
+    "investment_offer_yes": "أوقف المدفوعات الإضافية، واحتفظ بالسجلات، واتصل بمصرفك عبر رقمه الرسمي.",
+    "investment_offer_other": "لا تحول الأموال ولا تدفع رسوم سحب. تحقق من الجهة عبر مصدر مستقل.",
+}
+AR_ANSWERS = {"نعم": "yes", "اي": "yes", "لا": "no", "لا اعلم": "not sure", "لست متاكدا": "not sure"}
+AR_STOP = {"توقف", "انه المكالمة", "مع السلامة"}
+
+
 class RelaySession:
     def __init__(self):
         self.started = False
         self.pending = None
+        self.language = "en"
 
     def handle(self, message):
         if not isinstance(message, dict):
             raise ValueError("Invalid event")
         kind = message.get("type")
+        if not isinstance(kind, str):
+            raise ValueError("Invalid event type")
         if kind == "setup":
             sid = message.get("callSid")
             if self.started or not isinstance(sid, str) or not CALL_SID.fullmatch(sid):
                 raise ValueError("Invalid setup")
             self.started = True
-            return INTRO
+            params = message.get("customParameters")
+            if isinstance(params, dict) and params.get("language") in ("ar", "ar-SA"):
+                self.language = "ar"
+            return AR_GUIDANCE["intro"] if self.language == "ar" else INTRO
         if not self.started:
             raise ValueError("Setup required")
         if kind in {"interrupt", "dtmf", "error"}:
@@ -45,14 +68,23 @@ class RelaySession:
         if not message["last"]:
             return None
         speech = speech.strip()
+        if ARABIC.search(speech):
+            self.language = "ar"
+        choice_ar = " ".join(words(speech))
+        if not speech and self.language == "ar":
+            return AR_GUIDANCE["empty"]
         if not speech:
             return "Please describe the suspicious request, without personal details."
         choice = speech.casefold().rstrip(".!?")
-        if choice in {"stop", "end call", "goodbye"}:
+        choice = AR_ANSWERS.get(choice_ar, choice)
+        if choice in {"stop", "end call", "goodbye"} or choice_ar in AR_STOP:
             return {"type": "end", "handoffData": "{}"}
         if self.pending and choice in {"yes", "no", "not sure"}:
             report = self.pending
             self.pending = None
+            if self.language == "ar":
+                suffix = "yes" if choice == "yes" else "other"
+                return AR_GUIDANCE[f"{report['agent_route']}_{suffix}"]
             selections = {
                 "credential_request": {"yes": "Yes, I shared it", "no": "No, I did not share it"},
                 "investment_offer": {"yes": "Yes, I sent money", "no": "No money sent"},
@@ -62,7 +94,15 @@ class RelaySession:
         report = triage(speech)
         route = report.get("agent_route")
         level = report.get("risk_level")
+        if route not in {"credential_request", "investment_offer"}:
+            predicted = MODEL.predict(speech)
+            if predicted in {"credential_request", "investment_offer"}:
+                route = predicted
         self.pending = {"agent_route": route} if route in {"credential_request", "investment_offer"} else None
+        if self.language == "ar":
+            if self.pending:
+                return AR_GUIDANCE[route]
+            return AR_GUIDANCE["risk" if level in {"High", "Medium"} else "general"]
         if route == "credential_request":
             return ("Do not share verification codes or passwords. Use your provider's official app. "
                     "Did you already share one? Say yes, no, or not sure. Do not say the code.")

@@ -92,6 +92,14 @@ class RelayTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(frames[-1], {"type": "websocket.close", "code": 1008})
             self.assertEqual(len(self.payloads(frames)), 1)
 
+    async def test_active_session_cannot_extend_its_absolute_lifetime(self):
+        from unittest.mock import patch
+
+        with patch("twilio_relay.monotonic", side_effect=[0, 0, 301], create=True):
+            frames = await self.exchange(SETUP, prompt("stop"))
+        self.assertEqual(frames[-1], {"type": "websocket.close", "code": 1008})
+        self.assertEqual(len(self.payloads(frames)), 1)
+
     async def test_call_state_isolated(self):
         await self.exchange(SETUP, prompt("Send your password"))
         outputs = self.payloads(await self.exchange(SETUP, prompt("yes")))

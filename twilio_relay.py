@@ -7,6 +7,7 @@ import json
 import math
 import os
 import re
+from time import monotonic
 from urllib.parse import urlsplit
 
 from agentic import follow_up_advice, triage
@@ -15,6 +16,8 @@ from voice_intent import ARABIC, MODEL, words
 
 MAX_FRAME = 8192
 MAX_JSON_DEPTH = 12
+MAX_IDLE_SECONDS = 60
+MAX_SESSION_SECONDS = 300
 MAX_PROMPT = 1000
 MAX_FRAMES = 64
 CALL_SID = re.compile(r"CA[0-9a-fA-F]{32}\Z", re.ASCII)
@@ -178,9 +181,13 @@ def make_app(public_url, auth_token):
             return
         await send({"type": "websocket.accept"})
         session = RelaySession()
+        deadline = monotonic() + MAX_SESSION_SECONDS
         for _ in range(MAX_FRAMES):
+            remaining = deadline - monotonic()
+            if remaining <= 0:
+                break
             try:
-                frame = await asyncio.wait_for(receive(), timeout=60)
+                frame = await asyncio.wait_for(receive(), timeout=min(MAX_IDLE_SECONDS, remaining))
                 if frame["type"] == "websocket.disconnect":
                     return
                 raw = frame.get("text")

@@ -77,3 +77,5 @@ When an approved isolated deployment is ready, in the fork open **Settings → E
 Use a separately reviewed, manually dispatched workflow referencing that environment. Bind the secret with `${{ secrets.TWILIO_AUTH_TOKEN }}` and the endpoint with `${{ vars.TWILIO_RELAY_URL }}` as step environment variables, avoiding arguments, logs and artifacts. Offline CI does not need credentials. Do not paste values into tickets, chat, branch content, or workflow logs. Confirm ingress authorization, correct public URL, signed handshake, and remaining free trial limits before exercising the isolated number.
 
 Obtain written confirmation from the organizer for judge access through February 16 before supplying a trial or promotional number. No purchase or upgrade is implied by these instructions.
+
+An accepted relay session processes incoming frames for up to five minutes, with a sixty-second idle receive limit and the existing frame-count cap. Activity does not reset the overall deadline. A session that exceeds those limits closes without executing later prompts.

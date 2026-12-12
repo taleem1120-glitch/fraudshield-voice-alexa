@@ -85,6 +85,13 @@ class RelayTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(frames[-1], {"type": "websocket.close", "code": 1008})
                 self.assertEqual(len(self.payloads(frames)), expected_payload_count)
 
+    async def test_nested_and_overflowing_metadata_cannot_trigger_actions(self):
+        for metadata in ("[" * 24 + "0" + "]" * 24, "1e309", "-1e309"):
+            message = '{"type":"prompt","last":true,"voicePrompt":"stop","extra":' + metadata + '}'
+            frames = await self.exchange(SETUP, message)
+            self.assertEqual(frames[-1], {"type": "websocket.close", "code": 1008})
+            self.assertEqual(len(self.payloads(frames)), 1)
+
     async def test_call_state_isolated(self):
         await self.exchange(SETUP, prompt("Send your password"))
         outputs = self.payloads(await self.exchange(SETUP, prompt("yes")))

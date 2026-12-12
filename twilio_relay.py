@@ -4,6 +4,7 @@ import base64
 import hashlib
 import hmac
 import json
+import math
 import os
 import re
 from urllib.parse import urlsplit
@@ -13,6 +14,7 @@ from arabic_context import contextual_intent
 from voice_intent import ARABIC, MODEL, words
 
 MAX_FRAME = 8192
+MAX_JSON_DEPTH = 12
 MAX_PROMPT = 1000
 MAX_FRAMES = 64
 CALL_SID = re.compile(r"CA[0-9a-fA-F]{32}\Z", re.ASCII)
@@ -51,6 +53,24 @@ def _unique_event_fields(pairs):
 
 def _reject_json_constant(_token):
     raise ValueError("Invalid JSON event constant")
+
+
+def _finite_event_float(token):
+    value = float(token)
+    if not math.isfinite(value):
+        raise ValueError("Invalid JSON event number")
+    return value
+
+
+def _validate_event_depth(message):
+    pending = [(message, 1)]
+    while pending:
+        value, depth = pending.pop()
+        if isinstance(value, (list, dict)):
+            if depth > MAX_JSON_DEPTH:
+                raise ValueError("JSON event nesting limit exceeded")
+            children = value.values() if isinstance(value, dict) else value
+            pending.extend((child, depth + 1) for child in children)
 
 
 class RelaySession:
@@ -167,7 +187,8 @@ def make_app(public_url, auth_token):
                 if not isinstance(raw, str) or len(raw.encode()) > MAX_FRAME:
                     raise ValueError("Unexpected frame size or encoding")
                 message = json.loads(raw, object_pairs_hook=_unique_event_fields,
-                                     parse_constant=_reject_json_constant)
+                                     parse_constant=_reject_json_constant, parse_float=_finite_event_float)
+                _validate_event_depth(message)
                 response = session.handle(message)
             except (TimeoutError, ValueError, RecursionError):
                 await send({"type": "websocket.close", "code": 1008})

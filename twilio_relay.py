@@ -40,6 +40,19 @@ AR_ANSWERS = {
 AR_STOP = {"توقف", "انه المكالمة", "مع السلامة"}
 
 
+def _unique_event_fields(pairs):
+    fields = {}
+    for name, value in pairs:
+        if name in fields:
+            raise ValueError("Duplicate JSON event field")
+        fields[name] = value
+    return fields
+
+
+def _reject_json_constant(_token):
+    raise ValueError("Invalid JSON event constant")
+
+
 class RelaySession:
     def __init__(self):
         self.started = False
@@ -153,7 +166,9 @@ def make_app(public_url, auth_token):
                 raw = frame.get("text")
                 if not isinstance(raw, str) or len(raw.encode()) > MAX_FRAME:
                     raise ValueError("Unexpected frame size or encoding")
-                response = session.handle(json.loads(raw))
+                message = json.loads(raw, object_pairs_hook=_unique_event_fields,
+                                     parse_constant=_reject_json_constant)
+                response = session.handle(message)
             except (TimeoutError, ValueError, RecursionError):
                 await send({"type": "websocket.close", "code": 1008})
                 return

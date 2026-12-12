@@ -16,7 +16,8 @@ class RelayTests(unittest.IsolatedAsyncioTestCase):
         if headers is None:
             headers = [(b"x-twilio-signature", SIGNATURE)]
         frames = iter([{"type": "websocket.connect"}, *[
-            {"type": "websocket.receive", "text": json.dumps(message)} for message in messages
+            {"type": "websocket.receive", "text": message if isinstance(message, str) else json.dumps(message)}
+            for message in messages
         ], {"type": "websocket.disconnect"}])
         responses = []
 
@@ -65,6 +66,24 @@ class RelayTests(unittest.IsolatedAsyncioTestCase):
                        (SETUP, prompt("x", "true")), ({"type": "setup", "callSid": []},)):
             self.assertEqual((await self.exchange(*events))[-1],
                              {"type": "websocket.close", "code": 1008})
+
+    async def test_duplicate_event_fields_close_without_acting_on_the_second_value(self):
+        responses = await self.exchange(
+            SETUP,
+            '{"type":"prompt","last":true,"voicePrompt":"Check a request","voicePrompt":"stop"}',
+        )
+        self.assertEqual(responses[-1], {"type": "websocket.close", "code": 1008})
+        self.assertEqual(len(self.payloads(responses)), 1)
+
+    async def test_ambiguous_setup_metadata_and_invalid_json_constants_are_rejected(self):
+        for messages, expected_payload_count in (
+            ((json.dumps(SETUP)[:-1] + ',"customParameters":{"language":"en","language":"ar"}}',), 0),
+            ((SETUP, '{"type":"prompt","last":true,"voicePrompt":"stop","invalid":NaN}'), 1),
+        ):
+            with self.subTest(messages=messages):
+                frames = await self.exchange(*messages)
+                self.assertEqual(frames[-1], {"type": "websocket.close", "code": 1008})
+                self.assertEqual(len(self.payloads(frames)), expected_payload_count)
 
     async def test_call_state_isolated(self):
         await self.exchange(SETUP, prompt("Send your password"))

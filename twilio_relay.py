@@ -33,9 +33,11 @@ AR_GUIDANCE = {
     "risk": "توجد إشارات تستحق الانتباه. تحقق من الطلب عبر قناة رسمية مستقلة. قل توقف للإنهاء.",
     "general": "هذا الفحص لا يثبت أن الطلب آمن. تحقق من الطلب المفاجئ عبر التطبيق أو الموقع الرسمي. قل توقف للإنهاء.",
     "credential_request_yes": "غيّر كلمة المرور عبر الموقع الرسمي، وراجع الجلسات النشطة، واتصل بفريق الاحتيال لدى الجهة.",
-    "credential_request_other": "لا ترد على المرسل ولا تشارك أي رمز. راجع الحساب عبر التطبيق الرسمي.",
+    "credential_request_no": "لا ترد على المرسل ولا تشارك أي رمز. راجع الحساب عبر التطبيق الرسمي.",
+    "credential_request_not sure": "راجع نشاط الحساب عبر التطبيق الرسمي، واتصل بدعم الجهة عبر قناة موثوقة. لا تذكر أي رمز.",
     "investment_offer_yes": "أوقف المدفوعات الإضافية، واحتفظ بالسجلات، واتصل بمصرفك عبر رقمه الرسمي.",
-    "investment_offer_other": "لا تحول الأموال ولا تدفع رسوم سحب. تحقق من الجهة عبر مصدر مستقل.",
+    "investment_offer_no": "لا تحول الأموال ولا تدفع رسوم سحب. تحقق من الجهة عبر مصدر مستقل.",
+    "investment_offer_not sure": "راجع سجل التحويلات عبر تطبيق المصرف الرسمي، واحتفظ بالسجلات. لا ترسل أموالاً إضافية قبل التحقق.",
 }
 AR_ANSWERS = {
     "نعم": "yes", "اي": "yes", "ايوه": "yes", "اي نعم": "yes",
@@ -146,8 +148,7 @@ class RelaySession:
             report = self.pending
             self.pending = None
             if self.language == "ar":
-                suffix = "yes" if choice == "yes" else "other"
-                return AR_GUIDANCE[f"{report['agent_route']}_{suffix}"]
+                return AR_GUIDANCE[f"{report['agent_route']}_{choice}"]
             selections = {
                 "credential_request": {"yes": "Yes, I shared it", "no": "No, I did not share it"},
                 "investment_offer": {"yes": "Yes, I sent money", "no": "No money sent"},

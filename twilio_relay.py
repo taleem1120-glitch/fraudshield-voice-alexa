@@ -42,6 +42,20 @@ AR_ANSWERS = {
     "لا": "no", "كلا": "no", "لا اعلم": "not sure", "لست متاكدا": "not sure",
     "ما ادري": "not sure", "ما اعرف": "not sure",
 }
+EN_FOLLOW_UP = {
+    "credential_request": (
+        "Do not share verification codes or passwords. Use your provider's official app. "
+        "Did you already share one? Say yes, no, or not sure. Do not say the code."
+    ),
+    "investment_offer": (
+        "Pause the payment and verify the recipient independently. Did you already send money? "
+        "Say yes, no, or not sure. Do not say any financial details."
+    ),
+}
+LANGUAGE_COMMANDS = {
+    "speak english": "en", "english please": "en", "تكلم بالانجليزي": "en",
+    "speak arabic": "ar", "arabic please": "ar", "تكلم بالعربي": "ar",
+}
 AR_STOP = {"توقف", "انه المكالمة", "مع السلامة"}
 
 
@@ -81,6 +95,7 @@ class RelaySession:
         self.started = False
         self.pending = None
         self.language = "en"
+        self.language_explicit = False
 
     def handle(self, message):
         if not isinstance(message, dict):
@@ -109,9 +124,16 @@ class RelaySession:
         if not message["last"]:
             return None
         speech = speech.strip()
-        if ARABIC.search(speech):
-            self.language = "ar"
         choice_ar = " ".join(words(speech))
+        if choice_ar in LANGUAGE_COMMANDS:
+            self.language = LANGUAGE_COMMANDS[choice_ar]
+            self.language_explicit = True
+            if self.pending:
+                guidance = AR_GUIDANCE if self.language == "ar" else EN_FOLLOW_UP
+                return guidance[self.pending["agent_route"]]
+            return AR_GUIDANCE["intro"] if self.language == "ar" else INTRO
+        if not self.language_explicit and ARABIC.search(speech):
+            self.language = "ar"
         if not speech and self.language == "ar":
             return AR_GUIDANCE["empty"]
         if not speech:
@@ -145,12 +167,8 @@ class RelaySession:
             if self.pending:
                 return AR_GUIDANCE[route]
             return AR_GUIDANCE["risk" if level in {"High", "Medium"} else "general"]
-        if route == "credential_request":
-            return ("Do not share verification codes or passwords. Use your provider's official app. "
-                    "Did you already share one? Say yes, no, or not sure. Do not say the code.")
-        if route == "investment_offer":
-            return ("Pause the payment and verify the recipient independently. Did you already send money? "
-                    "Say yes, no, or not sure. Do not say any financial details.")
+        if route in EN_FOLLOW_UP:
+            return EN_FOLLOW_UP[route]
         if level in {"High", "Medium"}:
             return "This request has warning signs. Verify it through an independent, official contact. Say stop to end."
         return ("This brief check cannot establish safety. Verify unexpected requests using the official "

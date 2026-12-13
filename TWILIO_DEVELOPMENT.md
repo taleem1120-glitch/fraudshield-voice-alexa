@@ -79,3 +79,13 @@ Use a separately reviewed, manually dispatched workflow referencing that environ
 Obtain written confirmation from the organizer for judge access through February 16 before supplying a trial or promotional number. No purchase or upgrade is implied by these instructions.
 
 An accepted relay session processes incoming frames for up to five minutes, with a sixty-second idle receive limit and the existing frame-count cap. Activity does not reset the overall deadline. A session that exceeds those limits closes without executing later prompts.
+
+### Bilingual relay session
+
+The local relay recognizes “English please”, “Speak English”, “Arabic
+please”, “Speak Arabic”, “تكلم بالعربي”, and “تكلم بالانجليزي” as explicit
+reply language choices. A switch during a pending credential or payment
+question repeats the safety question in the chosen language without losing
+its context. This changes response text. Recognition and synthesis voice
+selection still depend on the Twilio configuration and require a live call
+test before submission.

@@ -11,7 +11,7 @@ from time import monotonic
 from urllib.parse import urlsplit
 
 from agentic import follow_up_advice, triage
-from arabic_context import contextual_intent
+from arabic_context import CREDENTIAL, INCOMPLETE_REQUEST, contextual_intent
 from voice_intent import ARABIC, MODEL, words
 
 MAX_FRAME = 8192
@@ -98,6 +98,7 @@ class RelaySession:
         self.pending = None
         self.language = "en"
         self.language_explicit = False
+        self.awaiting_request_detail = False
 
     def handle(self, message):
         if not isinstance(message, dict):
@@ -127,6 +128,8 @@ class RelaySession:
             return None
         speech = speech.strip()
         choice_ar = " ".join(words(speech))
+        awaiting_detail = self.awaiting_request_detail
+        self.awaiting_request_detail = False
         if choice_ar in LANGUAGE_COMMANDS:
             self.language = LANGUAGE_COMMANDS[choice_ar]
             self.language_explicit = True
@@ -158,6 +161,14 @@ class RelaySession:
         report = triage(speech)
         route = report.get("agent_route")
         level = report.get("risk_level")
+        if route not in {"credential_request", "investment_offer"}:
+            if awaiting_detail and CREDENTIAL.fullmatch(choice_ar):
+                route = "credential_request"
+            elif not self.pending and choice_ar in INCOMPLETE_REQUEST:
+                self.awaiting_request_detail = True
+                return ("ما نوع الشيء الذي طلبه منك؟ اذكر نوعه فقط دون ذكر أي رمز أو بيانات شخصية."
+                        if self.language == "ar" else
+                        "What type of information did they ask for? Name only the type, without any codes or personal details.")
         if route not in {"credential_request", "investment_offer"}:
             cue, self_service = contextual_intent(speech) if ARABIC.search(speech) else (None, False)
             predicted = cue or (None if self_service else MODEL.predict(speech))

@@ -25,6 +25,11 @@ SELF_SERVICE = re.compile(
     r"\b(?:بنفسي|بنفسى|غيرت|بدلت|حدثت|سجلت الدخول|دخلت حسابي|بدون طلب|دون طلب)\b"
 )
 
+INCOMPLETE_REQUEST = frozenset({
+    "طلب مني", "طلبوا مني", "يطلب مني", "يريد مني", "طالبني",
+    "قالي ارسل", "قال لي ارسل", "گلي دز", "يبي مني", "يبغي مني",
+})
+
 
 def contextual_intent(message):
     """Return (intent, self-service cue) without preserving any caller data."""

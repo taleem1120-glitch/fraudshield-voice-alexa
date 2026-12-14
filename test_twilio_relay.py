@@ -139,6 +139,16 @@ class BilingualRelayTests(unittest.TestCase):
         self.assertIn("هذه خدمة", self.session.handle(prompt("Speak Arabic")))
         self.assertIn("لا تشارك", self.session.handle(prompt("Send your password")))
 
+    def test_split_arabic_request_uses_one_turn_of_context(self):
+        self.assertIn("ما نوع", self.session.handle(prompt("طلب مني")))
+        self.assertIsNone(self.session.handle(prompt("رمز", False)))
+        self.assertIn("لا تشارك", self.session.handle(prompt("رمز التحقق")))
+        self.assertIn("راجع نشاط الحساب", self.session.handle(prompt("ما أدري")))
+
+        self.session.handle(prompt("طلب مني"))
+        self.session.handle(prompt("موعد غدا"))
+        self.assertFalse(self.session.awaiting_request_detail)
+
     def test_uncertain_arabic_answers_offer_account_or_payment_history_review(self):
         self.session.handle(prompt("تكلم بالعربي"))
         self.session.handle(prompt("Send your password"))

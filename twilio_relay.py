@@ -17,6 +17,7 @@ from voice_intent import ARABIC, MODEL, words
 MAX_FRAME = 8192
 MAX_JSON_DEPTH = 12
 MAX_IDLE_SECONDS = 60
+MAX_TRANSPORT_SECONDS = 5
 MAX_SESSION_SECONDS = 300
 MAX_PROMPT = 1000
 MAX_FRAMES = 64
@@ -195,14 +196,14 @@ def make_app(public_url, auth_token):
     # ConversationRelay signs the externally configured WebSocket URL.
     signature = base64.b64encode(hmac.new(auth_token.encode(), public_url.encode(), hashlib.sha1).digest())
 
-    async def relay(scope, receive, send):
+    async def dispatch(scope, receive, send):
         if scope["type"] == "http":
             await send({"type": "http.response.start", "status": 404, "headers": []})
             await send({"type": "http.response.body", "body": b""})
             return
         if scope["type"] != "websocket":
             return
-        opening = await receive()
+        opening = await asyncio.wait_for(receive(), timeout=MAX_TRANSPORT_SECONDS)
         headers = [value for name, value in scope.get("headers", []) if name.lower() == b"x-twilio-signature"]
         if (opening["type"] != "websocket.connect" or scope.get("path") != "/relay"
                 or scope.get("query_string") or len(headers) != 1
@@ -239,6 +240,16 @@ def make_app(public_url, auth_token):
                     "type": "text", "token": response, "last": True, "interruptible": True
                 })})
         await send({"type": "websocket.close", "code": 1008})
+
+    async def relay(scope, receive, send):
+        async def bounded_send(event):
+            await asyncio.wait_for(send(event), timeout=MAX_TRANSPORT_SECONDS)
+
+        try:
+            await dispatch(scope, receive, bounded_send)
+        except (TimeoutError, OSError):
+            # A stalled or closed transport cannot reliably receive a close event.
+            return
 
     return relay
 

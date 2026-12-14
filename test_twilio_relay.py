@@ -1,3 +1,4 @@
+import asyncio
 import json
 import unittest
 
@@ -104,6 +105,31 @@ class RelayTests(unittest.IsolatedAsyncioTestCase):
         await self.exchange(SETUP, prompt("Send your password"))
         outputs = self.payloads(await self.exchange(SETUP, prompt("yes")))
         self.assertIn("cannot establish safety", outputs[1]["token"])
+
+    async def test_stalled_output_releases_the_session(self):
+        from unittest.mock import patch
+
+        frames = iter([
+            {"type": "websocket.connect"},
+            {"type": "websocket.receive", "text": json.dumps(SETUP)},
+        ])
+        cancelled = asyncio.Event()
+
+        async def receive():
+            return next(frames)
+
+        async def send(event):
+            if event["type"] == "websocket.send":
+                try:
+                    await asyncio.Event().wait()
+                finally:
+                    cancelled.set()
+
+        app = make_app(PUBLIC_URL, "fixture-only-auth")
+        scope = {"type": "websocket", "path": "/relay", "headers": [(b"x-twilio-signature", SIGNATURE)]}
+        with patch("twilio_relay.MAX_TRANSPORT_SECONDS", 0.05):
+            await asyncio.wait_for(app(scope, receive, send), timeout=1)
+        self.assertTrue(cancelled.is_set())
 
     def test_production_style_configuration_requires_auth_and_wss(self):
         for url, token in ((PUBLIC_URL, ""), ("ws://example.invalid/relay", "x"),

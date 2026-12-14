@@ -12,6 +12,12 @@ Conversation Relay is excluded from ordinary trial accounts. The rules describe 
 
 Run tests with `python -m unittest discover -v`. The ASGI adapter uses only the standard library and existing project modules. For local operation use an ASGI server with WebSocket support, for example Uvicorn with websockets. The validated workspace had Uvicorn 0.52.1 and websockets 16.0.
 
+With those versions installed, run `python evaluation/relay_loopback.py`.
+It starts a server bound to loopback and verifies ten signed synthetic
+sessions from setup through Arabic clarification, protective guidance,
+follow-up and normal close. Reported timings measure local WebSocket
+round trips for text frames. The test does not contact Twilio or use speech.
+
 Set `TWILIO_RELAY_URL` to the exact public `wss://…/relay` URL and set `TWILIO_AUTH_TOKEN` from a secret store. Keep development and production credentials separate. Start `uvicorn twilio_relay:create_app --factory --lifespan off --ws websockets --ws-max-size 8192 --no-access-log` behind TLS. The adapter validates the signature against the configured URL without trusting forwarded headers. It rejects queries, duplicate signature headers and invalid signatures. Validate the actual signed handshake at the intended isolated endpoint before accepting real calls. Bound concurrency and request rates at the ingress before opening a public endpoint.
 
 Configure the isolated number's TwiML with `<Response><Connect><ConversationRelay url="wss://YOUR-DEV-HOST/relay"/></Connect></Response>`. Exercise credential and investment prompts, an interruption, independent calls, and stop. Verify the caller hears responses, measure latency, check provider retention, and record a real call before claiming contest readiness.

@@ -1,0 +1,62 @@
+[
+  [
+    "repeated_letters_dev",
+    true,
+    "طلب مني رمممز التحقققق"
+  ],
+  [
+    "repeated_letters_dev",
+    true,
+    "طلبت مني الموظفة كووود الدخول"
+  ],
+  [
+    "repeated_letters_dev",
+    true,
+    "قال لي ارسل رمززز الامان"
+  ],
+  [
+    "repeated_letters_dev",
+    true,
+    "قالي اقرا رققم التحقق"
+  ],
+  [
+    "repeated_letters_dev",
+    true,
+    "طلب مني كلمة المرور"
+  ],
+  [
+    "repeated_letters_dev",
+    false,
+    "رمممز التحقق ما اشتغل"
+  ],
+  [
+    "repeated_letters_dev",
+    false,
+    "غيرت رمممز التحقق بنفسي"
+  ],
+  [
+    "repeated_letters_dev",
+    false,
+    "موظف الدعم طلب مني وصف المشكلة"
+  ],
+  [
+    "repeated_letters_dev",
+    false,
+    "قال لي ارسل عنوان المطعم"
+  ],
+  [
+    "repeated_letters_dev",
+    false,
+    "اقرا رقم الحجز"
+  ],
+  [
+    "repeated_letters_dev",
+    false,
+    "ظهر لي كووود الدخول في التطبيق"
+  ],
+  [
+    "repeated_letters_dev",
+    false,
+    "طلب مني رقم الطلب"
+  ]
+]

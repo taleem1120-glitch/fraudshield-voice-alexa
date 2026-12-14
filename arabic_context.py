@@ -13,6 +13,12 @@ CREDENTIAL = re.compile(
     r"كلمة (?:المرور|السر)|(?:الكود|الرمز) (?:الي|اللي) (?:وصلك|وصلني|اجاك)|"
     r"رقم التحقق|باسورد|باسوورد|password|passcode|otp)\b"
 )
+# Permit repeated Arabic letters from noisy transcripts only inside these
+# complete credential names. Request wording must still match as written.
+REPEATED_CREDENTIAL = re.compile(r"\b(?:" + "|".join(
+    "".join(re.escape(char) + ("+" if char != " " else "") for char in name)
+    for name in ("رمز التحقق", "رمز الامان", "كود الدخول", "كود التحقق", "رقم التحقق")
+) + r")\b")
 PAYMENT = re.compile(
     r"\b(?:المال|مبلغ|فلوس(?:ك|ي)?|مبلغ|دفعة|رسوم|رصيد|ايداع|إيداع|"
     r"المبلغ|الفلوس|حوالة|دفعة|money|funds|usdt|deposit|fee)\b"
@@ -35,7 +41,7 @@ def contextual_intent(message):
     """Return (intent, self-service cue) without preserving any caller data."""
     normalized = " ".join(words(message))
     requested = REQUEST.search(normalized)
-    if requested and CREDENTIAL.search(normalized):
+    if requested and (CREDENTIAL.search(normalized) or REPEATED_CREDENTIAL.search(normalized)):
         return "credential_request", False
     if requested and PAYMENT.search(normalized) and RETURN.search(normalized):
         return "investment_offer", False

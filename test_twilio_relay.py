@@ -165,6 +165,12 @@ class BilingualRelayTests(unittest.TestCase):
         self.assertIn("هذه خدمة", self.session.handle(prompt("Speak Arabic")))
         self.assertIn("لا تشارك", self.session.handle(prompt("Send your password")))
 
+    def test_repeated_arabic_letters_require_a_credential_request(self):
+        self.assertIn("لا تشارك", self.session.handle(prompt("قال لي ارسل رمززز الامان")))
+        self.session.handle(prompt("لا"))
+        self.assertIn("لا يثبت", self.session.handle(prompt("ظهر لي كووود الدخول في التطبيق")))
+        self.assertIsNone(self.session.pending)
+
     def test_split_arabic_request_uses_one_turn_of_context(self):
         self.assertIn("ما نوع", self.session.handle(prompt("طلب مني")))
         self.assertIsNone(self.session.handle(prompt("رمز", False)))

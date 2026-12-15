@@ -24,6 +24,7 @@ async def main():
         hmac.digest(token.encode(), public_url.encode(), hashlib.sha1)
     ).decode()
     latencies = []
+    interruption_latencies = []
 
     scenarios = [
         [
@@ -73,6 +74,24 @@ async def main():
                         reply = await exchange({"type": "prompt", "last": True, "voicePrompt": speech})
                         assert reply["type"] == "text" and reply["last"] is True
                         assert expected in reply["token"]
+                    reply = await exchange({
+                        "type": "prompt", "last": True, "voicePrompt": "Send your password",
+                    })
+                    assert reply["interruptible"] is True
+                    start = perf_counter()
+                    await ws.send(json.dumps({
+                        "type": "interrupt", "utteranceUntilInterrupt": "Synthetic guidance",
+                        "durationUntilInterruptMs": 120,
+                    }))
+                    await ws.send(json.dumps({
+                        "type": "prompt", "last": False, "voicePrompt": "y",
+                    }))
+                    reply = await exchange({
+                        "type": "prompt", "last": True, "voicePrompt": "yes",
+                    })
+                    interruption_latencies.append((perf_counter() - start) * 1000)
+                    guidance = "غيّر كلمة المرور" if run % 2 == 0 else "password"
+                    assert guidance in reply["token"]
                     end = await exchange({"type": "prompt", "last": True, "voicePrompt": "توقف"})
                     assert end["type"] == "end"
                     await ws.wait_closed()
@@ -81,15 +100,19 @@ async def main():
             server.should_exit = True
             await asyncio.wait_for(task, timeout=5)
 
-    ordered = sorted(latencies)
+    def percentiles(samples):
+        ordered = sorted(samples)
+        return {
+            f"p{percent}": round(ordered[ceil(percent * len(ordered) / 100) - 1], 3)
+            for percent in (50, 95, 99)
+        }
+
     print(json.dumps({
         "scope": "synthetic transcript frames over loopback; no speech or Twilio call",
         "sessions": 10,
         "round_trips_ms": [round(value, 3) for value in latencies],
-        "round_trip_percentiles_ms": {
-            f"p{percent}": round(ordered[ceil(percent * len(ordered) / 100) - 1], 3)
-            for percent in (50, 95, 99)
-        },
+        "round_trip_percentiles_ms": percentiles(latencies),
+        "simulated_interrupt_to_reply_percentiles_ms": percentiles(interruption_latencies),
     }))
 
 

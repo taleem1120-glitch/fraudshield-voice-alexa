@@ -30,23 +30,42 @@ jobs:
       - run: python evaluation/voice_benchmark.py evaluation/voice_multilingual_extension.json --max-false-positives 0 --max-false-negatives 0
       - run: python evaluation/compare_models.py
   retention-diagnostic:
+    name: Retention acceptance (${{ matrix.seconds }} seconds, ${{ matrix.sessions }} concurrent)
     runs-on: ubuntu-latest
-    timeout-minutes: 38
+    timeout-minutes: 135
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - seconds: 3600
+            sessions: 100
+            interval: 1
+          - seconds: 7200
+            sessions: 500
+            interval: 3
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
           python-version: '3.12'
       - run: python -m pip install 'uvicorn==0.52.1' 'websockets==16.0'
-      - name: Bounded 30-minute local-only retention diagnostic
+      - run: python -m unittest test_relay_soak_gate -v
+      - name: Bounded repeated local sessions with explicit acceptance
         shell: bash
+        env:
+          SOAK_SECONDS: ${{ matrix.seconds }}
+          SOAK_SESSIONS: ${{ matrix.sessions }}
+          SOAK_INTERVAL: ${{ matrix.interval }}
         run: |
           set -euo pipefail
           python --version
           python -m pip show uvicorn websockets
-          python evaluation/relay_load.py 100 --seconds 1800 --interval 1 | tee "$RUNNER_TEMP/retention.jsonl"
+          SECONDS=0
+          python evaluation/relay_load.py "$SOAK_SESSIONS" --seconds "$SOAK_SECONDS" --interval "$SOAK_INTERVAL" > "$RUNNER_TEMP/retention.jsonl"
+          elapsed=$SECONDS
           sha256sum "$RUNNER_TEMP/retention.jsonl"
-          python evaluation/relay_memory.py "$RUNNER_TEMP/retention.jsonl" --warmup 3
-          echo "Diagnostic workload completion only; not a leak-free verdict."
+          python evaluation/relay_memory.py "$RUNNER_TEMP/retention.jsonl" --warmup 10
+          python evaluation/relay_soak_gate.py "$RUNNER_TEMP/retention.jsonl" --sessions "$SOAK_SESSIONS" --elapsed-seconds "$elapsed" --minimum-seconds "$SOAK_SECONDS"
+          echo "Acceptance covers repeated local synthetic batches, not proof of absence of leaks."

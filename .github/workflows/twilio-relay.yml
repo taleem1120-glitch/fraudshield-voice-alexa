@@ -20,7 +20,7 @@ jobs:
         run: |
           python -m pip install 'uvicorn==0.52.1' 'websockets==16.0'
           python evaluation/relay_loopback.py
-      - run: python evaluation/voice_benchmark.py
-      - run: python evaluation/voice_benchmark.py evaluation/voice_dialect_cases.json
-      - run: python evaluation/voice_benchmark.py evaluation/voice_multilingual_extension.json
+      - run: python evaluation/voice_benchmark.py --max-false-positives 1 --max-false-negatives 0
+      - run: python evaluation/voice_benchmark.py evaluation/voice_dialect_cases.json --max-false-positives 0 --max-false-negatives 2
+      - run: python evaluation/voice_benchmark.py evaluation/voice_multilingual_extension.json --max-false-positives 0 --max-false-negatives 0
       - run: python evaluation/compare_models.py

@@ -14,6 +14,20 @@ from agentic import follow_up_advice, triage
 from arabic_context import CREDENTIAL, INCOMPLETE_REQUEST, REPEATED_CREDENTIAL, contextual_intent
 from voice_intent import ARABIC, MODEL, words
 
+ROUTINE_CREDENTIAL = re.compile(
+    r"\b(?:i (?:(?:used|opened) the official (?:app|website) to (?:update|change|reset)|(?:updated|changed|reset)) my password|"
+    r"بنفسي to (?:update|change|reset) my password)\b"
+)
+EXTERNAL_REQUEST = re.compile(
+    r"\b(?:asked|told|demanded|requested|required|wants?|needs?|give|share|read|send|"
+    r"طلب|قال|ارسل|اعطي|دز)\b"
+)
+PAY_FOR_RETURNS = re.compile(
+    r"(?=.*\b(?:triple|ضاعف|ساضاعف|العوائد|الارباح)\b)"
+    r"(?=.*\b(?:pay|دفعت|رسوم|دفع|مبلغ)\b)"
+    r"(?=.*\b(?:if|اذا|مسبق|اسحب|المضمونه)\b)"
+)
+
 MAX_FRAME = 8192
 MAX_JSON_DEPTH = 12
 MAX_IDLE_SECONDS = 60
@@ -168,6 +182,14 @@ class RelaySession:
         report = triage(speech)
         route = report.get("agent_route")
         level = report.get("risk_level")
+        routine_credential = (
+            ROUTINE_CREDENTIAL.search(choice_ar) and not EXTERNAL_REQUEST.search(choice_ar)
+            and level not in {"High", "Medium"} and not awaiting_detail
+        )
+        if routine_credential and route == "credential_request":
+            route = None
+        if PAY_FOR_RETURNS.search(choice_ar) and route != "credential_request":
+            route = "investment_offer"
         if route not in {"credential_request", "investment_offer"}:
             if awaiting_detail and (CREDENTIAL.fullmatch(choice_ar) or REPEATED_CREDENTIAL.fullmatch(choice_ar)):
                 route = "credential_request"
@@ -176,7 +198,7 @@ class RelaySession:
                 return REQUEST_DETAIL[self.language]
         if route not in {"credential_request", "investment_offer"}:
             cue, self_service = contextual_intent(speech) if ARABIC.search(speech) else (None, False)
-            predicted = cue or (None if self_service else MODEL.predict(speech))
+            predicted = cue or (None if self_service or routine_credential else MODEL.predict(speech))
             if predicted in {"credential_request", "investment_offer"}:
                 route = predicted
         self.pending = {"agent_route": route} if route in {"credential_request", "investment_offer"} else None

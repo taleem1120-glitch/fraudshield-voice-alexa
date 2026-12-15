@@ -95,3 +95,25 @@ question repeats the safety question in the chosen language without losing
 its context. This changes response text. Recognition and synthesis voice
 selection still depend on the Twilio configuration and require a live call
 test before submission.
+
+## Multilingual transcript regression
+
+Compare the relay at `ab8800d` and this revision with
+`python evaluation/voice_benchmark.py <path-to-cases>`. Compare the
+`candidate` field across revisions. The script's `baseline` field is
+the underlying triage core in each revision.
+
+| Project-authored transcript set | Cases | False positives before / after | Detected positives before / after |
+| --- | ---: | ---: | ---: |
+| Original English and Arabic | 24 | 2 / 1 | 10 / 12 → 12 / 12 |
+| Dialect and degraded text | 20 | 1 / 0 | 6 / 10 → 8 / 10 |
+| English, Iraqi Arabic and Modern Standard Arabic extension | 24 | 2 / 0 | 11 / 12 → 12 / 12 |
+
+The extension contains new synthetic text, with eight cases per language
+group. It was authored in the same development cycle and has no independent
+annotator. The test measures text triage on these scenarios. Audio quality,
+independent detection accuracy and competitive comparison remain open.
+
+The loopback also delivers consecutive simulated interruption events and
+aborts one open connection. It verifies that the next connection starts
+without the prior caller's follow-up state.

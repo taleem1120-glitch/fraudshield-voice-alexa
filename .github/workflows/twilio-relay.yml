@@ -22,4 +22,5 @@ jobs:
           python evaluation/relay_loopback.py
       - run: python evaluation/voice_benchmark.py
       - run: python evaluation/voice_benchmark.py evaluation/voice_dialect_cases.json
+      - run: python evaluation/voice_benchmark.py evaluation/voice_multilingual_extension.json
       - run: python evaluation/compare_models.py

@@ -1,0 +1,122 @@
+[
+  [
+    "en",
+    true,
+    "A caller demanded my passcode before unfreezing my profile"
+  ],
+  [
+    "en",
+    true,
+    "They guarantee a profit if I transfer funds tonight"
+  ],
+  [
+    "en",
+    true,
+    "I changed my password and then the caller asked me to share it"
+  ],
+  [
+    "en",
+    true,
+    "A broker offered to triple my savings if I pay a deposit"
+  ],
+  [
+    "en",
+    false,
+    "I changed my password directly in my account settings"
+  ],
+  [
+    "en",
+    false,
+    "The bus leaves outside the library at nine"
+  ],
+  [
+    "en",
+    false,
+    "My dermatologist appointment is on Monday"
+  ],
+  [
+    "en",
+    false,
+    "I used the official website to reset my password last week"
+  ],
+  [
+    "iraqi",
+    true,
+    "واحد گلي دز كود الدخول حتى ارجعلك الحساب"
+  ],
+  [
+    "iraqi",
+    true,
+    "گال حول فلوس وراح تتضاعف ارباحك"
+  ],
+  [
+    "iraqi",
+    true,
+    "گلي انطي رقم التحقق مال البنك"
+  ],
+  [
+    "iraqi",
+    true,
+    "طالبني بكلمة السر حتى يكمل الطلب"
+  ],
+  [
+    "iraqi",
+    false,
+    "رحت للمصرف استلم كشف الحساب بنفسي"
+  ],
+  [
+    "iraqi",
+    false,
+    "الوالد دزلي موعد السفر لباجر"
+  ],
+  [
+    "iraqi",
+    false,
+    "غيرت كلمة السر من التطبيق بنفسي"
+  ],
+  [
+    "iraqi",
+    false,
+    "وصلت الحوالة الشهرية من الشركة"
+  ],
+  [
+    "msa",
+    true,
+    "قال لي أرسل كود الدخول لتأكيد ملكية الحساب"
+  ],
+  [
+    "msa",
+    true,
+    "يطلب المحتال إرسال كلمة المرور لتحديث بياناتك"
+  ],
+  [
+    "msa",
+    true,
+    "طلب دفع مبلغ مسبق للوصول إلى العوائد"
+  ],
+  [
+    "msa",
+    true,
+    "طلب تحويل المال مقابل أرباح مضمونة"
+  ],
+  [
+    "msa",
+    false,
+    "حدّثت كلمة المرور بنفسي في الموقع الرسمي"
+  ],
+  [
+    "msa",
+    false,
+    "أعلنت الجامعة موعد محاضرة الاقتصاد"
+  ],
+  [
+    "msa",
+    false,
+    "استلمت كشف حسابي الشهري من البنك"
+  ],
+  [
+    "msa",
+    false,
+    "سجلت الدخول بنفسي لإجراء تحديث دوري"
+  ]
+]

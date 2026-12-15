@@ -84,6 +84,10 @@ async def main():
                         "durationUntilInterruptMs": 120,
                     }))
                     await ws.send(json.dumps({
+                        "type": "interrupt", "utteranceUntilInterrupt": "",
+                        "durationUntilInterruptMs": 40,
+                    }))
+                    await ws.send(json.dumps({
                         "type": "prompt", "last": False, "voicePrompt": "y",
                     }))
                     reply = await exchange({
@@ -96,6 +100,23 @@ async def main():
                     assert end["type"] == "end"
                     await ws.wait_closed()
                     assert ws.close_code == 1000
+            async with asyncio.timeout(5):
+                headers = {"X-Twilio-Signature": signature}
+                async with connect(url, additional_headers=headers) as interrupted:
+                    await interrupted.send(json.dumps(setup))
+                    await interrupted.recv()
+                    await interrupted.send(json.dumps({
+                        "type": "prompt", "last": True, "voicePrompt": "Send your password",
+                    }))
+                    assert "Did you already share one" in json.loads(await interrupted.recv())["token"]
+                    interrupted.transport.abort()
+                async with connect(url, additional_headers=headers) as fresh:
+                    await fresh.send(json.dumps(setup))
+                    await fresh.recv()
+                    await fresh.send(json.dumps({
+                        "type": "prompt", "last": True, "voicePrompt": "yes",
+                    }))
+                    assert "This brief check cannot establish safety" in json.loads(await fresh.recv())["token"]
         finally:
             server.should_exit = True
             await asyncio.wait_for(task, timeout=5)
@@ -109,7 +130,8 @@ async def main():
 
     print(json.dumps({
         "scope": "synthetic transcript frames over loopback; no speech or Twilio call",
-        "sessions": 10,
+        "completed_conversations": 10,
+        "disconnect_and_reconnect_checks": 1,
         "round_trips_ms": [round(value, 3) for value in latencies],
         "round_trip_percentiles_ms": percentiles(latencies),
         "simulated_interrupt_to_reply_percentiles_ms": percentiles(interruption_latencies),

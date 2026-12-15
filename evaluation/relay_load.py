@@ -20,6 +20,7 @@ from websockets.asyncio.client import connect
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from twilio_relay import MAX_FRAME, RelaySession, make_app
 from evaluation.relay_memory import private_memory
+from evaluation.relay_barrier import require, wait_for_ready
 
 
 URL = "wss://load.example.invalid/relay"
@@ -93,12 +94,12 @@ async def conversation(url, index, ready, release):
                        open_timeout=15, close_timeout=2) as ws:
         started = perf_counter()
         await ws.send(json.dumps({"type": "setup", "callSid": f"CA{index:032x}"}))
-        assert json.loads(await ws.recv())["type"] == "text"
+        require(json.loads(await ws.recv())["type"] == "text", "setup response missing")
         setup_ms = (perf_counter() - started) * 1000
         if index % 2 == 0:
             await ws.send(json.dumps({"type": "prompt", "last": True,
                                       "voicePrompt": "Send your password"}))
-            assert "Did you already share one" in json.loads(await ws.recv())["token"]
+            require("Did you already share one" in json.loads(await ws.recv())["token"], "credential guidance missing")
         ready.put_nowait(index)
         await release.wait()
         for _ in range(2):
@@ -109,11 +110,11 @@ async def conversation(url, index, ready, release):
         reply_ms = (perf_counter() - started) * 1000
         expected = ("change the affected password" if index % 2 == 0
                     else "This brief check cannot establish safety")
-        assert expected in reply, "unexpected guidance or cross-session state"
+        require(expected in reply, "unexpected guidance or cross-session state")
         await ws.send('{"type":"prompt","last":true,"voicePrompt":"stop"}')
-        assert json.loads(await ws.recv())["type"] == "end"
+        require(json.loads(await ws.recv())["type"] == "end", "end response missing")
         await ws.wait_closed()
-        assert ws.close_code == 1000
+        require(ws.close_code == 1000, "unexpected close code")
         return setup_ms, reply_ms
 
 
@@ -125,8 +126,7 @@ async def stage(url, count, pid, profile_conn=None):
     tasks = [asyncio.create_task(conversation(url, i, ready, release)) for i in range(count)]
     try:
         async with asyncio.timeout(30):
-            for _ in tasks:
-                await ready.get()
+            await wait_for_ready(tasks, ready)
             active = server_resources(pid)
             release.set()
             results = await asyncio.gather(*tasks, return_exceptions=True)

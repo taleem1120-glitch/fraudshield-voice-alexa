@@ -6,6 +6,7 @@ import sys
 # The benchmark functions are kept importable without running either probe set.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from voice_intent import MODEL, TRAINING, IntentModel, words
+from evaluation.benchmark_data import read_cases
 
 
 def grams(text):
@@ -17,7 +18,7 @@ def grams(text):
     return result
 
 
-cases = json.loads(Path(__file__).with_name("voice_dialect_cases.json").read_text())
+cases = read_cases(Path(__file__).with_name("voice_dialect_cases.json"))
 for name, model in [("word_nb", MODEL), ("character_3_4_nb", IntentModel(TRAINING, grams))]:
     outcomes = [(label, model.predict(text)) for _, label, text in cases]
     positives = {"credential_request", "investment_offer"}

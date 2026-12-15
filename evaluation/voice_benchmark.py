@@ -2,13 +2,13 @@
 import argparse
 import json
 from math import sqrt
-import unicodedata
 from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from agentic import triage
 from twilio_relay import RelaySession
+from evaluation.benchmark_data import read_cases
 
 
 def wilson_interval(successes, size):
@@ -43,16 +43,12 @@ parser.add_argument("--max-false-negatives", type=int)
 parser.add_argument("--generalization-gate", action="store_true",
                     help="Require Wilson 95%% recall lower bound >= 0.95 and FPR upper bound <= 0.05")
 args = parser.parse_args()
-cases = json.loads(args.cases.read_text())
-if not cases:
-    parser.error("The evaluation set is empty")
-seen = set()
+try:
+    cases = read_cases(args.cases)
+except (OSError, ValueError, RecursionError) as exc:
+    parser.error(str(exc))
 results = []
 for language, expected, speech in cases:
-    key = " ".join(unicodedata.normalize("NFKC", speech).casefold().split())
-    if not key or key in seen or type(expected) is not bool:
-        parser.error("Each case must have a unique nonempty transcript and a boolean label")
-    seen.add(key)
     baseline = triage(speech)
     baseline_alert = baseline.get("agent_route") in {"credential_request", "investment_offer"} or (
         baseline.get("risk_level") in {"High", "Medium"})

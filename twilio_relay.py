@@ -29,6 +29,7 @@ PAY_FOR_RETURNS = re.compile(
 )
 
 MAX_FRAME = 8192
+MAX_CONCURRENT_SESSIONS = 1024
 MAX_JSON_DEPTH = 12
 MAX_IDLE_SECONDS = 60
 MAX_TRANSPORT_SECONDS = 5
@@ -214,7 +215,10 @@ class RelaySession:
                 "app or website. Say stop to end.")
 
 
-def make_app(public_url, auth_token):
+def make_app(public_url, auth_token, *, max_sessions=MAX_CONCURRENT_SESSIONS):
+    if max_sessions < 1:
+        raise ValueError("max_sessions must be positive")
+    active_sessions = 0
     url = urlsplit(public_url)
     if (url.scheme != "wss" or not url.hostname or url.username or url.password
             or url.query or url.fragment or url.path != "/relay" or not auth_token):
@@ -236,6 +240,17 @@ def make_app(public_url, auth_token):
                 or not hmac.compare_digest(headers[0], signature)):
             await send({"type": "websocket.close", "code": 1008})
             return
+        nonlocal active_sessions
+        if active_sessions >= max_sessions:
+            await send({"type": "websocket.close", "code": 1013})
+            return
+        active_sessions += 1
+        try:
+            await serve_session(receive, send)
+        finally:
+            active_sessions -= 1
+
+    async def serve_session(receive, send):
         await send({"type": "websocket.accept"})
         session = RelaySession()
         deadline = monotonic() + MAX_SESSION_SECONDS

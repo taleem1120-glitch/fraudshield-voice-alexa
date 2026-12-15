@@ -62,6 +62,40 @@ class RelayTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(await self.exchange(SETUP, **kwargs),
                              [{"type": "websocket.close", "code": 1008}])
 
+    async def test_capacity_rejects_excess_and_recovers_after_disconnect(self):
+        app = make_app(PUBLIC_URL, "fixture-only-auth", max_sessions=1)
+        scope = {"type": "websocket", "path": "/relay",
+                 "headers": [(b"x-twilio-signature", SIGNATURE)]}
+        frames = asyncio.Queue()
+        frames.put_nowait({"type": "websocket.connect"})
+        accepted = asyncio.Event()
+
+        async def hold_send(frame):
+            self.assertEqual(frame["type"], "websocket.accept")
+            accepted.set()
+
+        async def connect():
+            return {"type": "websocket.connect"}
+
+        replies = []
+
+        async def record(frame):
+            replies.append(frame)
+
+        task = asyncio.create_task(app(scope, frames.get, hold_send))
+        try:
+            await asyncio.wait_for(accepted.wait(), 1)
+            await app(scope, connect, record)
+            self.assertEqual(replies, [{"type": "websocket.close", "code": 1013}])
+        finally:
+            frames.put_nowait({"type": "websocket.disconnect"})
+            await asyncio.wait_for(task, 1)
+
+        frames.put_nowait({"type": "websocket.connect"})
+        frames.put_nowait({"type": "websocket.disconnect"})
+        await app(scope, frames.get, record)
+        self.assertEqual(replies[-1], {"type": "websocket.accept"})
+
     async def test_requires_setup_and_bounded_prompt(self):
         for events in ((prompt("call"),), (SETUP, SETUP), (SETUP, prompt("x" * 1001)),
                        (SETUP, prompt("x", "true")), ({"type": "setup", "callSid": []},)):

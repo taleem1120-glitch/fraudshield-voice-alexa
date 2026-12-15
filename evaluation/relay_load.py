@@ -6,10 +6,11 @@ import hmac
 import json
 from math import ceil
 from pathlib import Path
-import resource
+import multiprocessing
+import os
 import socket
 import sys
-from time import perf_counter, process_time
+from time import perf_counter
 
 import uvicorn
 from websockets.asyncio.client import connect
@@ -23,9 +24,25 @@ TOKEN = "synthetic-load-only"
 SIGNATURE = base64.b64encode(hmac.digest(TOKEN.encode(), URL.encode(), "sha1")).decode()
 
 
-def rss_kib():
-    with open("/proc/self/status", encoding="utf-8") as status:
-        return int(next(line for line in status if line.startswith("VmRSS:")).split()[1])
+def server_resources(pid):
+    with open(f"/proc/{pid}/status", encoding="utf-8") as status:
+        fields = dict(line.split(":", 1) for line in status if ":" in line)
+    with open(f"/proc/{pid}/stat", encoding="utf-8") as stat:
+        times = stat.read().rsplit(")", 1)[1].split()
+    return {
+        "rss_kib": int(fields["VmRSS"].split()[0]),
+        "peak_rss_kib": int(fields["VmHWM"].split()[0]),
+        "cpu_seconds": (int(times[11]) + int(times[12])) / os.sysconf("SC_CLK_TCK"),
+        "fds": len(os.listdir(f"/proc/{pid}/fd")),
+    }
+
+
+def serve(listener):
+    server = uvicorn.Server(uvicorn.Config(
+        make_app(URL, TOKEN), log_level="error", lifespan="off", ws="websockets-sansio",
+        timeout_graceful_shutdown=5,
+    ))
+    asyncio.run(server.serve(sockets=[listener]))
 
 
 async def conversation(url, index, ready, release):
@@ -57,17 +74,17 @@ async def conversation(url, index, ready, release):
         return setup_ms, reply_ms
 
 
-async def stage(url, count):
+async def stage(url, count, pid):
     ready = asyncio.Queue()
     release = asyncio.Event()
-    rss_before = rss_kib()
-    started, cpu = perf_counter(), process_time()
+    before = server_resources(pid)
+    started = perf_counter()
     tasks = [asyncio.create_task(conversation(url, i, ready, release)) for i in range(count)]
     try:
         async with asyncio.timeout(30):
             for _ in tasks:
                 await ready.get()
-            rss_active = rss_kib()
+            active = server_resources(pid)
             release.set()
             results = await asyncio.gather(*tasks, return_exceptions=True)
     finally:
@@ -76,7 +93,8 @@ async def stage(url, count):
                 task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
     wall_seconds = perf_counter() - started
-    cpu_seconds = process_time() - cpu
+    await asyncio.sleep(0.1)
+    after = server_resources(pid)
     successes = [result for result in results if isinstance(result, tuple)]
     errors = [type(result).__name__ for result in results if not isinstance(result, tuple)]
 
@@ -90,44 +108,51 @@ async def stage(url, count):
         "completed": len(successes), "errors": len(errors), "error_types": sorted(set(errors)),
         "setup_ms": percentiles([item[0] for item in successes]),
         "reply_ms": percentiles([item[1] for item in successes]),
-        "wall_seconds": round(wall_seconds, 3), "process_cpu_seconds": round(cpu_seconds, 3),
-        "rss_before_kib": rss_before, "rss_at_barrier_kib": rss_active,
-        "rss_after_kib": rss_kib(),
-        "process_peak_rss_kib": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,
+        "wall_seconds": round(wall_seconds, 3),
+        "server_cpu_seconds": round(after["cpu_seconds"] - before["cpu_seconds"], 3),
+        "server_before": before, "server_at_barrier": active, "server_after": after,
     }), flush=True)
     return not errors
 
 
-async def main(counts):
+async def main(counts, seconds, interval):
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))
         listener.listen(2048)
         url = f"ws://127.0.0.1:{listener.getsockname()[1]}/relay"
-        server = uvicorn.Server(uvicorn.Config(
-            make_app(URL, TOKEN), log_level="error", lifespan="off", ws="websockets-sansio",
-            timeout_graceful_shutdown=5,
-        ))
-        task = asyncio.create_task(server.serve(sockets=[listener]))
-        try:
-            async with asyncio.timeout(5):
-                while not server.started:
-                    if task.done():
-                        await task
-                        raise RuntimeError("Server did not start")
-                    await asyncio.sleep(0.01)
+        server = multiprocessing.get_context("spawn").Process(target=serve, args=(listener,))
+        server.start()
+    try:
+        async with asyncio.timeout(10):
+            async with connect(url, additional_headers={"X-Twilio-Signature": SIGNATURE}):
+                pass
+        deadline = perf_counter() + seconds
+        while True:
             for count in counts:
-                if not await stage(url, count):
+                if not await stage(url, count, server.pid):
                     return 1
-        finally:
-            server.should_exit = True
-            await asyncio.wait_for(task, timeout=10)
+            if perf_counter() >= deadline:
+                break
+            await asyncio.sleep(interval)
+    finally:
+        if server.is_alive():
+            server.terminate()
+        await asyncio.to_thread(server.join, 10)
+        if server.is_alive():
+            server.kill()
+            await asyncio.to_thread(server.join)
+        server.close()
     return 0
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("sessions", nargs="*", type=int, default=[10, 50, 100, 500, 1000])
+    parser.add_argument("--seconds", type=int, default=0)
+    parser.add_argument("--interval", type=float, default=1.0)
     args = parser.parse_args()
     if any(not 1 <= count <= 1000 for count in args.sessions):
         parser.error("session counts must be in 1..1000")
-    sys.exit(asyncio.run(main(args.sessions)))
+    if not 0 <= args.seconds <= 7200 or not 0 <= args.interval <= 60:
+        parser.error("seconds must be in 0..7200 and interval in 0..60")
+    sys.exit(asyncio.run(main(args.sessions, args.seconds, args.interval)))

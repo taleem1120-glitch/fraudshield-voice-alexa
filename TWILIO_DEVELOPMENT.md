@@ -150,3 +150,17 @@ bound at most 0.05. The gate rejects missing positive or negative groups.
 The existing dialect set fails this statistical gate despite having perfect
 observed counts. Keep it as a regression set and report independent
 generalization only with separately sourced, licensed and frozen data.
+
+## Separate server resource measurements
+
+The Linux load harness now launches the relay in a separate process and
+samples only its CPU time, resident memory and file descriptors. For repeated
+bursts, run `python evaluation/relay_load.py 100 500 1000 100 500 1000 100 500 1000`.
+For a 30-minute soak, run `python evaluation/relay_load.py 100 --seconds 1800`.
+Use 3600 or 7200 seconds for the longer runs. These workloads are local only.
+
+The relay admits up to 1,024 signed WebSocket sessions per process. At
+capacity it declines new upgrades without queuing application sessions.
+A regression test verifies that disconnecting an admitted client releases
+its slot. This is a process-level concurrency cap. Set separate ingress
+limits for request rate and per-source abuse before hosted deployment.

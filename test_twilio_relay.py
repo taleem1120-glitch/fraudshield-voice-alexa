@@ -123,6 +123,8 @@ class RelayTests(unittest.IsolatedAsyncioTestCase):
     def test_live_mode_is_disabled_without_explicit_approval_and_cap(self):
         from unittest.mock import patch
         from twilio_relay import create_app
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
 
         config = {"TWILIO_RELAY_URL": PUBLIC_URL, "TWILIO_AUTH_TOKEN": "fixture-only-auth"}
         for overrides in ({}, {"TWILIO_ISOLATED_TRIAL_APPROVED": "yes"},
@@ -130,9 +132,11 @@ class RelayTests(unittest.IsolatedAsyncioTestCase):
             with self.subTest(overrides=overrides), patch.dict("os.environ", config | overrides, clear=True):
                 with self.assertRaises(ValueError):
                     create_app()
-        with patch.dict("os.environ", config | {"TWILIO_ISOLATED_TRIAL_APPROVED": "yes",
-                                                 "TWILIO_TRIAL_CALL_LIMIT": "1"}, clear=True):
-            self.assertTrue(callable(create_app()))
+        with TemporaryDirectory() as tmp:
+            config.update(TWILIO_ISOLATED_TRIAL_APPROVED="yes", TWILIO_TRIAL_CALL_LIMIT="1",
+                          TWILIO_TRIAL_LEDGER=str(Path(tmp) / "calls.sqlite3"))
+            with patch.dict("os.environ", config, clear=True):
+                self.assertTrue(callable(create_app()))
 
     async def test_stalled_output_releases_the_session(self):
         from unittest.mock import patch

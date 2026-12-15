@@ -7,11 +7,14 @@ import json
 import math
 import os
 import re
+import sqlite3
+from pathlib import Path
 from time import monotonic
 from urllib.parse import urlsplit
 
 from agentic import follow_up_advice, triage
 from arabic_context import CREDENTIAL, INCOMPLETE_REQUEST, contextual_intent
+from trial_budget import TrialBudget
 from voice_intent import ARABIC, MODEL, words
 
 MAX_FRAME = 8192
@@ -190,29 +193,9 @@ class RelaySession:
                 "app or website. Say stop to end.")
 
 
-class SessionBudget:
-    """Process-local cap for a single isolated development worker."""
-
-    def __init__(self, call_limit, auth_token):
-        if type(call_limit) is not int or not 1 <= call_limit <= MAX_TRIAL_CALLS:
-            raise ValueError("Set an explicit development call limit within the configured bounds")
-        self.call_limit = call_limit
-        self.key = auth_token.encode()
-        self.seen_calls = set()
-        self.connections = 0
-
-    def available(self):
-        return (len(self.seen_calls) < self.call_limit
-                and self.connections < MAX_CONCURRENT_CONNECTIONS)
-
-    def admit(self, call_sid):
-        digest = hmac.digest(self.key, call_sid.lower().encode("ascii"), "sha256")
-        if len(self.seen_calls) >= self.call_limit or digest in self.seen_calls:
-            raise ValueError("Development call rejected")
-        self.seen_calls.add(digest)
-
-
-def make_app(public_url, auth_token, *, call_limit=MAX_TRIAL_CALLS):
+def make_app(public_url, auth_token, *, call_limit=MAX_TRIAL_CALLS, ledger_path=":memory:"):
+    if type(call_limit) is not int or not 1 <= call_limit <= MAX_TRIAL_CALLS:
+        raise ValueError("Set an explicit development call limit within the configured bounds")
     url = urlsplit(public_url)
     if (url.scheme != "wss" or not url.hostname or url.username or url.password
             or url.query or url.fragment or url.path != "/relay" or not auth_token):
@@ -220,7 +203,8 @@ def make_app(public_url, auth_token, *, call_limit=MAX_TRIAL_CALLS):
     # ConversationRelay signs the externally configured WebSocket URL.
     signature = base64.b64encode(hmac.new(auth_token.encode(), public_url.encode(), hashlib.sha1).digest())
 
-    budget = SessionBudget(call_limit, auth_token)
+    budget = TrialBudget(ledger_path, call_limit, auth_token, MAX_CONCURRENT_CONNECTIONS,
+                         MAX_SESSION_SECONDS + 3 * MAX_TRANSPORT_SECONDS)
 
     async def dispatch(scope, receive, send):
         if scope["type"] == "http":
@@ -236,16 +220,23 @@ def make_app(public_url, auth_token, *, call_limit=MAX_TRIAL_CALLS):
                 or not hmac.compare_digest(headers[0], signature)):
             await send({"type": "websocket.close", "code": 1008})
             return
-        if not budget.available():
+        try:
+            lease = budget.reserve()
+        except sqlite3.Error:
+            lease = None
+        if lease is None:
             await send({"type": "websocket.close", "code": 1008})
             return
-        budget.connections += 1
         try:
-            await handle_socket(receive, send)
+            await handle_socket(receive, send, lease)
         finally:
-            budget.connections -= 1
+            try:
+                budget.release(lease)
+            except sqlite3.Error:
+                # Expiry reclaims the lease if the ledger is temporarily unavailable.
+                pass
 
-    async def handle_socket(receive, send):
+    async def handle_socket(receive, send, lease):
         await send({"type": "websocket.accept"})
         session = RelaySession()
         deadline = monotonic() + MAX_SESSION_SECONDS
@@ -265,8 +256,8 @@ def make_app(public_url, auth_token, *, call_limit=MAX_TRIAL_CALLS):
                 _validate_event_depth(message)
                 response = session.handle(message)
                 if message["type"] == "setup":
-                    budget.admit(message["callSid"])
-            except (TimeoutError, ValueError, RecursionError):
+                    budget.admit(lease, message["callSid"])
+            except (TimeoutError, ValueError, RecursionError, sqlite3.Error):
                 await send({"type": "websocket.close", "code": 1008})
                 return
             if isinstance(response, dict):
@@ -298,5 +289,8 @@ def create_app():
     limit = os.environ.get("TWILIO_TRIAL_CALL_LIMIT", "")
     if not re.fullmatch(r"[1-9][0-9]?", limit):
         raise ValueError("An explicit development call limit is required")
+    ledger = Path(os.environ.get("TWILIO_TRIAL_LEDGER", ""))
+    if not ledger.is_absolute() or not ledger.parent.is_dir() or ledger.is_dir():
+        raise ValueError("Configure the trial ledger on a private persistent local volume")
     return make_app(os.environ.get("TWILIO_RELAY_URL", ""),
-                    os.environ.get("TWILIO_AUTH_TOKEN", ""), call_limit=int(limit))
+                    os.environ.get("TWILIO_AUTH_TOKEN", ""), call_limit=int(limit), ledger_path=str(ledger))

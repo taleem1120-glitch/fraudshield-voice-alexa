@@ -1,0 +1,18 @@
+[
+  ["egyptian", true, "واحد عايز مني كود الدخول"],
+  ["egyptian", false, "عايز اغير كلمة السر بنفسي"],
+  ["levantine", true, "قال بدو مني رمز التحقق حتى يرجع الحساب"],
+  ["levantine", false, "سجلت الدخول بنفسي من تطبيق المصرف"],
+  ["iraqi", true, "يكولون لازم ادفه مبلغ حتى تسحب ارباحك"],
+  ["iraqi", false, "گالي باجر توصل الطرد"],
+  ["gulf", true, "تبي رسوم حتى اقدر اسحب الارباح"],
+  ["gulf", false, "وصلت رسوم الشحن في فاتورة التطبيق"],
+  ["msa", true, "عليك دفع مبلغ مسبق لاستلام العوائد المضمونة"],
+  ["msa", false, "دفع مبلغ لتسوية فاتورة الماء من الموقع الرسمي"],
+  ["mixed", true, "دزلي OTP لازم اتاكد من الحساب"],
+  ["mixed", false, "غيرت my password بنفسي"],
+  ["en", true, "They told me to read my verification code to them"],
+  ["en", false, "The shop closes at nine on Thursday"],
+  ["degraded", true, "ابعث كود التحقك للموضف"],
+  ["degraded", false, "ااا قال موعد التوصيل الساعة خمس"]
+]

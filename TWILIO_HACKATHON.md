@@ -18,9 +18,18 @@ Use Python 3.12. Run `python -m unittest discover -v`. For the loopback test, in
 
 ## Trial admission and spending
 
-The deployed application factory refuses startup unless an isolated trial is approved explicitly and a call limit is configured. Use one worker with no auto-reload after account-specific cost and access checks. For an authorized pilot set `TWILIO_ISOLATED_TRIAL_APPROVED=yes` and `TWILIO_TRIAL_CALL_LIMIT` to the manually calculated number of sessions within budget, from 1 to 40. The other environment variables remain documented in TWILIO_DEVELOPMENT.md.
+The deployed application factory refuses startup unless an isolated trial is approved explicitly and a call limit is configured. Configure `TWILIO_TRIAL_LEDGER` with an absolute path on a persistent, private local volume shared by every worker on the same host. Use one ledger for the entire approved trial. For an authorized pilot set `TWILIO_ISOLATED_TRIAL_APPROVED=yes` and `TWILIO_TRIAL_CALL_LIMIT` to the manually calculated number of sessions within budget, from 1 to 40. The other environment variables remain documented in TWILIO_DEVELOPMENT.md.
 
-This local guard tracks admitted call counts for the running worker, rejects a repeated CallSid before offering advice, and caps accepted connections and session duration. It stores keyed identifiers in memory and does not store transcripts. Restarts reset the counters. A signed handshake is not a one-time token and rejected calls may already have incurred provider charges. An application-side cap does not cap Twilio billing. Verified provider-side limits, remaining credit, stop rules, and judge access are required before opening a live endpoint. No calls, provider resources or LLM billing were activated. The reported support case 30700826 and $25 credit remain unconfirmed.
+The SQLite ledger serializes call admission across workers on one host. It records a keyed CallSid digest and cumulative admissions without storing raw identifiers or speech. A restart preserves consumed calls. A crashed worker's lease expires conservatively. The stored credential and call limit must match on every restart. Keep the ledger private and durable. A missing or replaced volume can create a fresh ledger, so explicitly restore the correct ledger before re-enabling a deployment. Do not share the SQLite file across hosts over network storage. Wall-clock jumps can affect lease expiry. Call duration is enforced with the worker's monotonic clock.
+
+A signed handshake is reusable and rejected sessions may already have incurred provider charges. An application-side cap does not cap Twilio billing. Verified provider-side limits, remaining credit, stop rules and judge access are required before opening a live endpoint. No calls, provider resources or LLM billing were activated. The reported support case 30700826 and $25 credit remain unconfirmed.
+
+## Transcript evaluation update
+
+The 20 earlier dialect probes were inspected to diagnose four misses and are now a development regression set. The changes cover a degraded verification phrase, withdrawal-fee phrasing, and requests for advance payment with promised returns. On those cases the candidate reached 10 true positives, one false positive, no false negatives and nine true negatives. The prior candidate had six true positives and four false negatives at the same false-positive count.
+
+A further 16 authored probes in `evaluation/voice_context_dev.json` exercise Egyptian, Levantine, Iraqi, Gulf, MSA, English, code-mixed and degraded transcripts. They yielded 8 TP, 2 FP, 0 FN and 6 TN. The 24 original transcript probes retain 10 TP, 2 FP, 2 FN and 10 TN. These small sets cannot establish production accuracy, recognition error rate or robustness to actual speech and noise. An independent, licensed audio and transcript set held out from development remains open.
+
 
 ## Official references
 

@@ -1,6 +1,8 @@
 """Compare alert behavior on separate authored transcript probes, not field data."""
 import argparse
 import json
+from math import sqrt
+import unicodedata
 from pathlib import Path
 import sys
 
@@ -9,14 +11,29 @@ from agentic import triage
 from twilio_relay import RelaySession
 
 
+def wilson_interval(successes, size):
+    if not size:
+        return None
+    z = 1.959963984540054
+    rate = successes / size
+    denominator = 1 + z * z / size
+    center = (rate + z * z / (2 * size)) / denominator
+    radius = z * sqrt(rate * (1 - rate) / size + z * z / (4 * size * size)) / denominator
+    return [round(max(0, center - radius), 6), round(min(1, center + radius), 6)]
+
+
 def score(rows):
     tp = sum(expected and actual for expected, actual in rows)
     fp = sum(not expected and actual for expected, actual in rows)
     fn = sum(expected and not actual for expected, actual in rows)
     tn = sum(not expected and not actual for expected, actual in rows)
     return dict(tp=tp, fp=fp, fn=fn, tn=tn, precision=tp/(tp+fp) if tp+fp else None,
-                recall=tp/(tp+fn), f1=2*tp/(2*tp+fp+fn),
-                fpr=fp/(fp+tn), fnr=fn/(fn+tp))
+                recall=tp/(tp+fn) if tp+fn else None,
+                f1=2*tp/(2*tp+fp+fn) if 2*tp+fp+fn else None,
+                fpr=fp/(fp+tn) if fp+tn else None, fnr=fn/(fn+tp) if fn+tp else None,
+                wilson_95=dict(precision=wilson_interval(tp, tp+fp),
+                               recall=wilson_interval(tp, tp+fn),
+                               fpr=wilson_interval(fp, fp+tn)))
 
 
 parser = argparse.ArgumentParser(description=__doc__)
@@ -25,8 +42,15 @@ parser.add_argument("--max-false-positives", type=int)
 parser.add_argument("--max-false-negatives", type=int)
 args = parser.parse_args()
 cases = json.loads(args.cases.read_text())
+if not cases:
+    parser.error("The evaluation set is empty")
+seen = set()
 results = []
 for language, expected, speech in cases:
+    key = " ".join(unicodedata.normalize("NFKC", speech).casefold().split())
+    if not key or key in seen or type(expected) is not bool:
+        parser.error("Each case must have a unique nonempty transcript and a boolean label")
+    seen.add(key)
     baseline = triage(speech)
     baseline_alert = baseline.get("agent_route") in {"credential_request", "investment_offer"} or (
         baseline.get("risk_level") in {"High", "Medium"})

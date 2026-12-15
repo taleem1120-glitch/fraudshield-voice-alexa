@@ -33,11 +33,19 @@ def inspect_links(message: str):
     links, signals, score = [], [], 0
     for match in URL_PATTERN.finditer(message):
         raw = match.group(0).rstrip('.,;)')
-        parsed = urlparse(raw if raw.startswith(('http://', 'https://')) else 'https://' + raw)
-        host = (parsed.hostname or '').lower()
-        if not host:
-            continue
         links.append(raw)
+        try:
+            parsed = urlparse(raw if raw.lower().startswith(('http://', 'https://')) else 'https://' + raw)
+            host = (parsed.hostname or '').lower()
+            # Accessing port triggers urllib's validation of explicit port values.
+            _ = parsed.port
+            if not host:
+                raise ValueError('Missing hostname')
+        except ValueError:
+            # Preserve the observed text and keep examining the rest of the message.
+            # This is a parsing warning, not a calibrated fraud-score contribution.
+            signals.append('Malformed URL; destination cannot be determined reliably')
+            continue
         if host in SHORTENERS:
             signals.append('Shortened link hides destination')
             score += 22

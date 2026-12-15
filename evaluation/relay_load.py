@@ -18,7 +18,7 @@ import uvicorn
 from websockets.asyncio.client import connect
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from twilio_relay import RelaySession, make_app
+from twilio_relay import MAX_FRAME, RelaySession, make_app
 from evaluation.relay_memory import private_memory
 
 
@@ -69,7 +69,7 @@ async def profile_requests(conn):
 def serve(listener, profile_conn=None):
     server = uvicorn.Server(uvicorn.Config(
         make_app(URL, TOKEN), log_level="error", lifespan="off", ws="websockets-sansio",
-        timeout_graceful_shutdown=5,
+        timeout_graceful_shutdown=5, ws_max_size=MAX_FRAME, ws_per_message_deflate=False,
     ))
     async def run():
         if profile_conn is None:

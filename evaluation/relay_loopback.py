@@ -5,7 +5,7 @@ import hashlib
 import hmac
 import json
 import socket
-from statistics import median
+from math import ceil
 import sys
 from pathlib import Path
 from time import perf_counter
@@ -24,6 +24,7 @@ async def main():
         hmac.digest(token.encode(), public_url.encode(), hashlib.sha1)
     ).decode()
     latencies = []
+    recovery = []
 
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))
@@ -55,16 +56,32 @@ async def main():
 
                     setup = {"type": "setup", "callSid": "CA" + f"{run:032x}"}
                     assert (await exchange(setup))["type"] == "text"
-                    events = [
-                        ("طلب مني", "ما نوع"),
-                        ("رمز التحقق", "لا تشارك"),
-                        ("ما أدري", "راجع نشاط الحساب"),
-                    ]
-                    for speech, expected in events:
+                    if run % 2:
+                        events = [
+                            ("Send your password", "Do not share"),
+                            ("yes", "change the affected password"),
+                        ]
+                        stop = "stop"
+                    else:
+                        events = [
+                            ("طلب مني", "ما نوع"),
+                            ("رمز التحقق", "لا تشارك"),
+                            ("ما أدري", "راجع نشاط الحساب"),
+                        ]
+                        stop = "توقف"
+                    for speech, expected in events[:-1]:
                         reply = await exchange({"type": "prompt", "last": True, "voicePrompt": speech})
                         assert reply["type"] == "text" and reply["last"] is True
                         assert expected in reply["token"]
-                    end = await exchange({"type": "prompt", "last": True, "voicePrompt": "توقف"})
+                    start = perf_counter()
+                    await ws.send(json.dumps({"type": "interrupt", "utteranceUntilInterrupt": "",
+                                              "durationUntilInterruptMs": 0}))
+                    speech, expected = events[-1]
+                    reply = await exchange({"type": "prompt", "last": True, "voicePrompt": speech})
+                    recovery.append((perf_counter() - start) * 1000)
+                    assert reply["type"] == "text" and reply["last"] is True
+                    assert expected in reply["token"]
+                    end = await exchange({"type": "prompt", "last": True, "voicePrompt": stop})
                     assert end["type"] == "end"
                     await ws.wait_closed()
                     assert ws.close_code == 1000
@@ -72,11 +89,17 @@ async def main():
             server.should_exit = True
             await asyncio.wait_for(task, timeout=5)
 
+    def percentiles(samples):
+        ordered = sorted(samples)
+        return {f"p{p}": round(ordered[ceil(len(ordered) * p / 100) - 1], 3)
+                for p in (50, 95, 99)}
+
     print(json.dumps({
         "scope": "synthetic transcript frames over loopback; no speech or Twilio call",
-        "sessions": 10,
+        "successful_sessions": {"ar": 5, "en": 5},
         "round_trips_ms": [round(value, 3) for value in latencies],
-        "median_round_trip_ms": round(median(latencies), 3),
+        "round_trip_percentiles_ms": percentiles(latencies),
+        "interrupt_to_follow_up_percentiles_ms": percentiles(recovery),
     }))
 
 

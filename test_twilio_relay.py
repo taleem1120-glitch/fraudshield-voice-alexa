@@ -13,7 +13,7 @@ def prompt(speech, last=True):
 
 
 class RelayTests(unittest.IsolatedAsyncioTestCase):
-    async def exchange(self, *messages, headers=None, path="/relay", query=b""):
+    async def exchange(self, *messages, headers=None, path="/relay", query=b"", app=None):
         if headers is None:
             headers = [(b"x-twilio-signature", SIGNATURE)]
         frames = iter([{"type": "websocket.connect"}, *[
@@ -28,7 +28,7 @@ class RelayTests(unittest.IsolatedAsyncioTestCase):
         async def send(message):
             responses.append(message)
 
-        app = make_app(PUBLIC_URL, "fixture-only-auth")
+        app = app or make_app(PUBLIC_URL, "fixture-only-auth")
         await app({"type": "websocket", "path": path, "headers": headers, "query_string": query},
                   receive, send)
         return responses
@@ -105,6 +105,34 @@ class RelayTests(unittest.IsolatedAsyncioTestCase):
         await self.exchange(SETUP, prompt("Send your password"))
         outputs = self.payloads(await self.exchange(SETUP, prompt("yes")))
         self.assertIn("cannot establish safety", outputs[1]["token"])
+
+    async def test_reused_call_sid_rejected_before_speaking(self):
+        app = make_app(PUBLIC_URL, "fixture-only-auth", call_limit=2)
+        first = await self.exchange(SETUP, app=app)
+        duplicate = await self.exchange(dict(SETUP, callSid="CA" + "A" * 32), app=app)
+        self.assertEqual(len(self.payloads(first)), 1)
+        self.assertEqual(self.payloads(duplicate), [])
+        self.assertEqual(duplicate[-1]["code"], 1008)
+
+    async def test_call_budget_exhaustion_rejects_next_handshake(self):
+        app = make_app(PUBLIC_URL, "fixture-only-auth", call_limit=1)
+        await self.exchange(SETUP, app=app)
+        output = await self.exchange(dict(SETUP, callSid="CA" + "b" * 32), app=app)
+        self.assertEqual(output, [{"type": "websocket.close", "code": 1008}])
+
+    def test_live_mode_is_disabled_without_explicit_approval_and_cap(self):
+        from unittest.mock import patch
+        from twilio_relay import create_app
+
+        config = {"TWILIO_RELAY_URL": PUBLIC_URL, "TWILIO_AUTH_TOKEN": "fixture-only-auth"}
+        for overrides in ({}, {"TWILIO_ISOLATED_TRIAL_APPROVED": "yes"},
+                          {"TWILIO_ISOLATED_TRIAL_APPROVED": "yes", "TWILIO_TRIAL_CALL_LIMIT": "41"}):
+            with self.subTest(overrides=overrides), patch.dict("os.environ", config | overrides, clear=True):
+                with self.assertRaises(ValueError):
+                    create_app()
+        with patch.dict("os.environ", config | {"TWILIO_ISOLATED_TRIAL_APPROVED": "yes",
+                                                 "TWILIO_TRIAL_CALL_LIMIT": "1"}, clear=True):
+            self.assertTrue(callable(create_app()))
 
     async def test_stalled_output_releases_the_session(self):
         from unittest.mock import patch

@@ -21,6 +21,8 @@ MAX_TRANSPORT_SECONDS = 5
 MAX_SESSION_SECONDS = 300
 MAX_PROMPT = 1000
 MAX_FRAMES = 64
+MAX_TRIAL_CALLS = 40
+MAX_CONCURRENT_CONNECTIONS = 4
 CALL_SID = re.compile(r"CA[0-9a-fA-F]{32}\Z", re.ASCII)
 INTRO = ("This is FraudShield Voice. Describe a suspicious message without saying any "
          "password, verification code, account number or name. Say stop to end.")
@@ -188,13 +190,37 @@ class RelaySession:
                 "app or website. Say stop to end.")
 
 
-def make_app(public_url, auth_token):
+class SessionBudget:
+    """Process-local cap for a single isolated development worker."""
+
+    def __init__(self, call_limit, auth_token):
+        if type(call_limit) is not int or not 1 <= call_limit <= MAX_TRIAL_CALLS:
+            raise ValueError("Set an explicit development call limit within the configured bounds")
+        self.call_limit = call_limit
+        self.key = auth_token.encode()
+        self.seen_calls = set()
+        self.connections = 0
+
+    def available(self):
+        return (len(self.seen_calls) < self.call_limit
+                and self.connections < MAX_CONCURRENT_CONNECTIONS)
+
+    def admit(self, call_sid):
+        digest = hmac.digest(self.key, call_sid.lower().encode("ascii"), "sha256")
+        if len(self.seen_calls) >= self.call_limit or digest in self.seen_calls:
+            raise ValueError("Development call rejected")
+        self.seen_calls.add(digest)
+
+
+def make_app(public_url, auth_token, *, call_limit=MAX_TRIAL_CALLS):
     url = urlsplit(public_url)
     if (url.scheme != "wss" or not url.hostname or url.username or url.password
             or url.query or url.fragment or url.path != "/relay" or not auth_token):
         raise ValueError("Configure the public wss:// host with the /relay path and a Twilio auth token")
     # ConversationRelay signs the externally configured WebSocket URL.
     signature = base64.b64encode(hmac.new(auth_token.encode(), public_url.encode(), hashlib.sha1).digest())
+
+    budget = SessionBudget(call_limit, auth_token)
 
     async def dispatch(scope, receive, send):
         if scope["type"] == "http":
@@ -210,6 +236,16 @@ def make_app(public_url, auth_token):
                 or not hmac.compare_digest(headers[0], signature)):
             await send({"type": "websocket.close", "code": 1008})
             return
+        if not budget.available():
+            await send({"type": "websocket.close", "code": 1008})
+            return
+        budget.connections += 1
+        try:
+            await handle_socket(receive, send)
+        finally:
+            budget.connections -= 1
+
+    async def handle_socket(receive, send):
         await send({"type": "websocket.accept"})
         session = RelaySession()
         deadline = monotonic() + MAX_SESSION_SECONDS
@@ -228,6 +264,8 @@ def make_app(public_url, auth_token):
                                      parse_constant=_reject_json_constant, parse_float=_finite_event_float)
                 _validate_event_depth(message)
                 response = session.handle(message)
+                if message["type"] == "setup":
+                    budget.admit(message["callSid"])
             except (TimeoutError, ValueError, RecursionError):
                 await send({"type": "websocket.close", "code": 1008})
                 return
@@ -255,4 +293,10 @@ def make_app(public_url, auth_token):
 
 
 def create_app():
-    return make_app(os.environ.get("TWILIO_RELAY_URL", ""), os.environ.get("TWILIO_AUTH_TOKEN", ""))
+    if os.environ.get("TWILIO_ISOLATED_TRIAL_APPROVED") != "yes":
+        raise ValueError("The isolated Twilio live trial is disabled")
+    limit = os.environ.get("TWILIO_TRIAL_CALL_LIMIT", "")
+    if not re.fullmatch(r"[1-9][0-9]?", limit):
+        raise ValueError("An explicit development call limit is required")
+    return make_app(os.environ.get("TWILIO_RELAY_URL", ""),
+                    os.environ.get("TWILIO_AUTH_TOKEN", ""), call_limit=int(limit))

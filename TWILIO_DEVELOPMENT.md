@@ -117,3 +117,36 @@ independent detection accuracy and competitive comparison remain open.
 The loopback also delivers consecutive simulated interruption events and
 aborts one open connection. It verifies that the next connection starts
 without the prior caller's follow-up state.
+
+## Concurrent relay acceptance
+
+Run `python evaluation/relay_load.py 10 50 100 500 1000 1000` on Linux
+with the versions listed above. All clients remain connected at a barrier
+before releasing the reply workload. Half have a pending credential
+follow-up and half have no follow-up. The test verifies that each gets its
+own expected reply after consecutive interruptions and then closes normally.
+
+Local measurement at engine revision `387607f` with the load harness:
+
+| Concurrent sessions | Completed | Reply P50 / P95 / P99 (ms) | CPU seconds | RSS after (MiB) |
+| ---: | ---: | ---: | ---: | ---: |
+| 10 | 10 | 4.60 / 4.66 / 4.66 | 0.034 | 24.7 |
+| 50 | 50 | 15.62 / 16.63 / 16.65 | 0.142 | 30.1 |
+| 100 | 100 | 34.88 / 37.52 / 37.79 | 0.317 | 41.4 |
+| 500 | 500 | 185.15 / 193.41 / 193.89 | 1.795 | 88.5 |
+| 1000 | 1000 | 420.84 / 439.50 / 440.54 | 3.518 | 155.7 |
+| 1000 repeat | 1000 | 350.02 / 385.92 / 386.18 | 2.663 | 164.6 |
+
+CPU and RSS include the server and simulated clients in one process.
+RSS after the repeated 1,000-session batch grew by about 9 MiB. A longer
+run that separates client and server memory is needed to assess retention.
+These are local text reply latencies under a burst, excluding telephony,
+speech recognition and synthesis.
+
+For independent evaluation, freeze the labeled dataset revision before
+running `python evaluation/voice_benchmark.py <cases.json> --generalization-gate`.
+The Wilson 95% recall lower bound must be at least 0.95 and the FPR upper
+bound at most 0.05. The gate rejects missing positive or negative groups.
+The existing dialect set fails this statistical gate despite having perfect
+observed counts. Keep it as a regression set and report independent
+generalization only with separately sourced, licensed and frozen data.

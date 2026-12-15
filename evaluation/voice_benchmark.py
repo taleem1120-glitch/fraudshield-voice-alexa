@@ -40,6 +40,8 @@ parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("cases", nargs="?", type=Path, default=Path(__file__).with_name("voice_cases.json"))
 parser.add_argument("--max-false-positives", type=int)
 parser.add_argument("--max-false-negatives", type=int)
+parser.add_argument("--generalization-gate", action="store_true",
+                    help="Require Wilson 95%% recall lower bound >= 0.95 and FPR upper bound <= 0.05")
 args = parser.parse_args()
 cases = json.loads(args.cases.read_text())
 if not cases:
@@ -76,5 +78,12 @@ failures = [
     )
     if limit is not None and totals[key] > limit
 ]
+if args.generalization_gate:
+    intervals = totals["wilson_95"]
+    recall, fpr = intervals["recall"], intervals["fpr"]
+    if recall is None or recall[0] < 0.95:
+        failures.append(f"recall 95% lower bound: {recall}, required >= 0.95")
+    if fpr is None or fpr[1] > 0.05:
+        failures.append(f"false-positive 95% upper bound: {fpr}, required <= 0.05")
 if failures:
     sys.exit("Transcript regression gate failed: " + "; ".join(failures))

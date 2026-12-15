@@ -266,3 +266,10 @@ class DialectContextTests(unittest.TestCase):
     def test_arabic_self_service_stays_general_without_overriding_a_request(self):
         self.assertIn("هذا الفحص", self.session.handle(prompt("بدلت كلمة المرور بنفسي")))
         self.assertIn("لا تشارك", self.session.handle(prompt("بدلت كلمة المرور بنفسي لكن شخص طلب كلمة السر")))
+
+    def test_private_change_does_not_override_an_external_request(self):
+        for ordinary in ("عايز اغير كلمة السر بنفسي", "غيرت my password بنفسي"):
+            self.assertIn("لا يثبت", self.session.handle(prompt(ordinary)))
+        for external in ("عايز اغير كلمة السر بنفسي لكن هو طلب كلمة السر",
+                         "غيرت my password بنفسي بس قالي send the password"):
+            self.assertIn("لا تشارك", self.session.handle(prompt(external)))

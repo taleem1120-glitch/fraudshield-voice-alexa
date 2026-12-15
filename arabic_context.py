@@ -31,6 +31,16 @@ SELF_SERVICE = re.compile(
     r"\b(?:بنفسي|بنفسى|غيرت|بدلت|حدثت|سجلت الدخول|دخلت حسابي|بدون طلب|دون طلب)\b"
 )
 
+SELF_CHANGE = re.compile(r"\b(?:عايز اغير|عايزة اغير|اغير|غيرت|بدلت|حدثت|changed|updated)\b")
+SELF_ATTESTED = re.compile(r"\b(?:بنفسي|myself)\b")
+
+
+def private_credential_change(normalized):
+    return bool(CREDENTIAL.search(normalized) and SELF_ATTESTED.search(normalized)
+                and SELF_CHANGE.search(normalized)
+                and not REQUEST.search(re.sub(r"\bعايز(?:ة)? اغير\b", "", normalized)))
+
+
 INCOMPLETE_REQUEST = frozenset({
     "طلب مني", "طلبوا مني", "يطلب مني", "يريد مني", "طالبني",
     "قالي ارسل", "قال لي ارسل", "گلي دز", "يبي مني", "يبغي مني",
@@ -40,6 +50,8 @@ INCOMPLETE_REQUEST = frozenset({
 def contextual_intent(message):
     """Return (intent, self-service cue) without preserving any caller data."""
     normalized = " ".join(words(message))
+    if private_credential_change(normalized):
+        return None, True
     requested = REQUEST.search(normalized)
     if requested and (CREDENTIAL.search(normalized) or REPEATED_CREDENTIAL.search(normalized)):
         return "credential_request", False

@@ -13,7 +13,7 @@ from time import monotonic
 from urllib.parse import urlsplit
 
 from agentic import follow_up_advice, triage
-from arabic_context import CREDENTIAL, INCOMPLETE_REQUEST, contextual_intent
+from arabic_context import CREDENTIAL, INCOMPLETE_REQUEST, contextual_intent, private_credential_change
 from trial_budget import TrialBudget
 from voice_intent import ARABIC, MODEL, words
 
@@ -167,6 +167,8 @@ class RelaySession:
         report = triage(speech)
         route = report.get("agent_route")
         level = report.get("risk_level")
+        if route == "credential_request" and level == "Low" and private_credential_change(choice_ar):
+            route = None
         if route not in {"credential_request", "investment_offer"}:
             if awaiting_detail and CREDENTIAL.fullmatch(choice_ar):
                 route = "credential_request"

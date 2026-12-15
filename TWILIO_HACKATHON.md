@@ -38,3 +38,11 @@ The rules place the promo request deadline at January 22, 2027 at noon PT and th
 - [Official rules](https://twilio.devpost.com/rules)
 - [Voice JavaScript SDK and ConversationRelay tutorial](https://www.twilio.com/en-us/blog/developers/tutorials/product/voice-ai-conversationrelay-twilio-voice-sdk)
 - [ConversationRelay WebSocket message reference](https://www.twilio.com/docs/voice/conversationrelay/websocket-messages)
+
+The two false alerts in the 16 development examples came from interpreting a
+first-person Egyptian password change and a mixed-language self-service change
+as external credential requests. The relay now accounts for explicit private
+credential changes when no disclosure request is present. The 16 examined
+development examples replayed at 8 TP, 0 FP, 0 FN and 8 TN. The original 24
+and the prior 20 retained their confusion counts. This result measures
+regression on examined samples. Independent audio evaluation remains open.

@@ -1,0 +1,6 @@
+# Repeat relay retention check — 2026-12-15
+Tested revision: 286d1d322346721d3812c141cdbb20dc76702103. Local Linux CPython 3.13.5, Uvicorn 0.48.0, websockets 16.0. Five source blob IDs (load, barrier, memory, transport check, relay) matched GitHub.
+12/12 unit tests for barrier and memory passed. Transport boundary check passed: compression disabled, 8192-byte accepted, 8193-byte rejected, next session healthy.
+Command: python evaluation/relay_load.py 100 --seconds 10 --interval 0.3
+20 batches, 2000 completed, zero recorded errors. P95 text response range 8.598–19.566 ms across batches. After 3 warmup batches (17 analyzed), USS 89016 to 94672 KiB (+5656 KiB); RSS 107752 to 113408 KiB; PSS 93247 to 98903 KiB; median USS increment 330 KiB per batch; FDs constant 11. Local raw JSONL SHA256 82cbb8150aa317bec5c52c999e0a4a59ded0a079367b75cca8cfcd80e59213cc (raw file retained locally, not included in this commit).
+Diagnostic only: residual retention persists; no leak-free, long-soak, voice-latency or production claim. A 60-second run was not executed because streaming execution was unavailable in this session. CI and 30/60/120-minute soak remain open. No Twilio calls, no paid resources, no production or contest change.

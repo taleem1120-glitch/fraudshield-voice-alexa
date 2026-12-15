@@ -11,7 +11,7 @@ from time import monotonic
 from urllib.parse import urlsplit
 
 from agentic import follow_up_advice, triage
-from arabic_context import CREDENTIAL, INCOMPLETE_REQUEST, contextual_intent
+from arabic_context import CREDENTIAL, INCOMPLETE_REQUEST, REPEATED_CREDENTIAL, contextual_intent
 from voice_intent import ARABIC, MODEL, words
 
 MAX_FRAME = 8192
@@ -39,6 +39,10 @@ AR_GUIDANCE = {
     "investment_offer_yes": "أوقف المدفوعات الإضافية، واحتفظ بالسجلات، واتصل بمصرفك عبر رقمه الرسمي.",
     "investment_offer_no": "لا تحول الأموال ولا تدفع رسوم سحب. تحقق من الجهة عبر مصدر مستقل.",
     "investment_offer_not sure": "راجع سجل التحويلات عبر تطبيق المصرف الرسمي، واحتفظ بالسجلات. لا ترسل أموالاً إضافية قبل التحقق.",
+}
+REQUEST_DETAIL = {
+    "ar": "ما نوع الشيء الذي طلبه منك؟ اذكر نوعه فقط دون ذكر أي رمز أو بيانات شخصية.",
+    "en": "What type of information did they ask for? Name only the type, without any codes or personal details.",
 }
 AR_ANSWERS = {
     "نعم": "yes", "اي": "yes", "ايوه": "yes", "اي نعم": "yes",
@@ -130,13 +134,14 @@ class RelaySession:
         speech = speech.strip()
         choice_ar = " ".join(words(speech))
         awaiting_detail = self.awaiting_request_detail
-        self.awaiting_request_detail = False
         if choice_ar in LANGUAGE_COMMANDS:
             self.language = LANGUAGE_COMMANDS[choice_ar]
             self.language_explicit = True
             if self.pending:
                 guidance = AR_GUIDANCE if self.language == "ar" else EN_FOLLOW_UP
                 return guidance[self.pending["agent_route"]]
+            if awaiting_detail:
+                return REQUEST_DETAIL[self.language]
             return AR_GUIDANCE["intro"] if self.language == "ar" else INTRO
         if not self.language_explicit and ARABIC.search(speech):
             self.language = "ar"
@@ -144,6 +149,7 @@ class RelaySession:
             return AR_GUIDANCE["empty"]
         if not speech:
             return "Please describe the suspicious request, without personal details."
+        self.awaiting_request_detail = False
         choice = speech.casefold().rstrip(".!?")
         choice = AR_ANSWERS.get(choice_ar, choice)
         if choice in {"stop", "end call", "goodbye"} or choice_ar in AR_STOP:
@@ -163,13 +169,11 @@ class RelaySession:
         route = report.get("agent_route")
         level = report.get("risk_level")
         if route not in {"credential_request", "investment_offer"}:
-            if awaiting_detail and CREDENTIAL.fullmatch(choice_ar):
+            if awaiting_detail and (CREDENTIAL.fullmatch(choice_ar) or REPEATED_CREDENTIAL.fullmatch(choice_ar)):
                 route = "credential_request"
             elif not self.pending and choice_ar in INCOMPLETE_REQUEST:
                 self.awaiting_request_detail = True
-                return ("ما نوع الشيء الذي طلبه منك؟ اذكر نوعه فقط دون ذكر أي رمز أو بيانات شخصية."
-                        if self.language == "ar" else
-                        "What type of information did they ask for? Name only the type, without any codes or personal details.")
+                return REQUEST_DETAIL[self.language]
         if route not in {"credential_request", "investment_offer"}:
             cue, self_service = contextual_intent(speech) if ARABIC.search(speech) else (None, False)
             predicted = cue or (None if self_service else MODEL.predict(speech))

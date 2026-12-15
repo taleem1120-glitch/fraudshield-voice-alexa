@@ -5,7 +5,7 @@ import hashlib
 import hmac
 import json
 import socket
-from statistics import median
+from math import ceil
 import sys
 from pathlib import Path
 from time import perf_counter
@@ -25,6 +25,20 @@ async def main():
     ).decode()
     latencies = []
 
+    scenarios = [
+        [
+            ("طلب مني", "ما نوع"),
+            ("رمز التحقق", "لا تشارك"),
+            ("ما أدري", "راجع نشاط الحساب"),
+        ],
+        [
+            ("طلب مني", "ما نوع"),
+            ("English please", "What type"),
+            ("   ", "Please describe"),
+            ("رمممز التحقققق", "Did you already share one"),
+            ("no", "official"),
+        ],
+    ]
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))
         listener.listen()
@@ -55,12 +69,7 @@ async def main():
 
                     setup = {"type": "setup", "callSid": "CA" + f"{run:032x}"}
                     assert (await exchange(setup))["type"] == "text"
-                    events = [
-                        ("طلب مني", "ما نوع"),
-                        ("رمز التحقق", "لا تشارك"),
-                        ("ما أدري", "راجع نشاط الحساب"),
-                    ]
-                    for speech, expected in events:
+                    for speech, expected in scenarios[run % len(scenarios)]:
                         reply = await exchange({"type": "prompt", "last": True, "voicePrompt": speech})
                         assert reply["type"] == "text" and reply["last"] is True
                         assert expected in reply["token"]
@@ -72,11 +81,15 @@ async def main():
             server.should_exit = True
             await asyncio.wait_for(task, timeout=5)
 
+    ordered = sorted(latencies)
     print(json.dumps({
         "scope": "synthetic transcript frames over loopback; no speech or Twilio call",
         "sessions": 10,
         "round_trips_ms": [round(value, 3) for value in latencies],
-        "median_round_trip_ms": round(median(latencies), 3),
+        "round_trip_percentiles_ms": {
+            f"p{percent}": round(ordered[ceil(percent * len(ordered) / 100) - 1], 3)
+            for percent in (50, 95, 99)
+        },
     }))
 
 

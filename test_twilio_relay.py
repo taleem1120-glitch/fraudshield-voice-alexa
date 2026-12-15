@@ -181,6 +181,13 @@ class BilingualRelayTests(unittest.TestCase):
         self.session.handle(prompt("موعد غدا"))
         self.assertFalse(self.session.awaiting_request_detail)
 
+    def test_clarification_survives_language_switch_and_empty_transcript(self):
+        self.assertIn("ما نوع", self.session.handle(prompt("طلب مني")))
+        self.assertIn("What type", self.session.handle(prompt("English please")))
+        self.session.handle(prompt("   "))
+        self.assertIn("Did you already share one", self.session.handle(prompt("رمممز التحقققق")))
+        self.assertIn("official", self.session.handle(prompt("no")).lower())
+
     def test_uncertain_arabic_answers_offer_account_or_payment_history_review(self):
         self.session.handle(prompt("تكلم بالعربي"))
         self.session.handle(prompt("Send your password"))

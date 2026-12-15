@@ -17,6 +17,7 @@ from websockets.asyncio.client import connect
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from twilio_relay import make_app
+from evaluation.relay_memory import private_memory
 
 
 URL = "wss://load.example.invalid/relay"
@@ -34,6 +35,7 @@ def server_resources(pid):
         "peak_rss_kib": int(fields["VmHWM"].split()[0]),
         "cpu_seconds": (int(times[11]) + int(times[12])) / os.sysconf("SC_CLK_TCK"),
         "fds": len(os.listdir(f"/proc/{pid}/fd")),
+        **private_memory(pid),
     }
 
 

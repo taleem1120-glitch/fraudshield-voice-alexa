@@ -1,8 +1,12 @@
 """Bounded acceptance for repeated local synthetic relay batches, not a leak proof."""
 import argparse
 import json
-import math
 from pathlib import Path
+
+if __package__:
+    from .relay_log import read_rows, MAX_ROWS
+else:
+    from relay_log import read_rows, MAX_ROWS
 
 
 def assess(rows, sessions, elapsed_seconds, minimum_seconds, *, warmup=10,
@@ -13,10 +17,10 @@ def assess(rows, sessions, elapsed_seconds, minimum_seconds, *, warmup=10,
             type(max_growth_kib) is not int or max_growth_kib < 0 or
             type(max_tail_span_kib) is not int or max_tail_span_kib < 0):
         raise ValueError('invalid acceptance policy')
-    if type(elapsed_seconds) not in (int, float) or not math.isfinite(elapsed_seconds) or elapsed_seconds < minimum_seconds:
-        raise ValueError('insufficient verified command elapsed time')
-    if len(rows) < warmup + tail_batches:
-        raise ValueError('insufficient batches')
+    if type(elapsed_seconds) not in (int, float) or not minimum_seconds <= elapsed_seconds <= 2**53-1:
+        raise ValueError('insufficient or invalid declared elapsed time')
+    if not isinstance(rows, list) or not warmup + tail_batches <= len(rows) <= MAX_ROWS:
+        raise ValueError('insufficient or excessive batches')
     uss, fds = [], []
     for row in rows:
         if not isinstance(row, dict) or 'python_profile' in row:
@@ -29,7 +33,7 @@ def assess(rows, sessions, elapsed_seconds, minimum_seconds, *, warmup=10,
             raise ValueError('missing server measurements')
         for key, target in [('uss_kib', uss), ('fds', fds)]:
             value = after.get(key)
-            if type(value) is not int or value <= 0:
+            if type(value) is not int or not 1 <= value <= 2**63-1:
                 raise ValueError('invalid server measurement')
             target.append(value)
     points = uss[warmup:]
@@ -44,7 +48,8 @@ def assess(rows, sessions, elapsed_seconds, minimum_seconds, *, warmup=10,
     if len(set(fds[warmup:])) != 1:
         failures.append('post_warmup_fd_variation')
     return {'passed': not failures, 'failures': failures, 'scope': 'repeated_local_synthetic_batches_only',
-            'elapsed_seconds': elapsed_seconds, 'batches': len(rows), 'completed_sessions': len(rows)*sessions,
+            'elapsed_seconds': elapsed_seconds, 'elapsed_time_source': 'caller_supplied',
+            'independent_measurements_verified': False, 'batches': len(rows), 'completed_sessions': len(rows)*sessions,
             'post_warmup_peak_growth_kib': growth, 'tail_span_kib': span, 'tail_batches': tail_batches,
             'last_uss_kib': uss[-1], 'post_warmup_fd_min': min(fds[warmup:]), 'post_warmup_fd_max': max(fds[warmup:]),
             'policy': {'warmup_batches': warmup, 'minimum_seconds': minimum_seconds,
@@ -58,8 +63,9 @@ if __name__ == '__main__':
     parser.add_argument('--elapsed-seconds', type=int, required=True)
     parser.add_argument('--minimum-seconds', type=int, required=True)
     args = parser.parse_args()
-    with args.log.open() as stream:
-        rows = [json.loads(line) for line in stream if line.strip()]
-    result = assess(rows, args.sessions, args.elapsed_seconds, args.minimum_seconds)
-    print(json.dumps(result, indent=2))
+    try:
+        result = assess(read_rows(args.log), args.sessions, args.elapsed_seconds, args.minimum_seconds)
+    except (OSError, ValueError) as exc:
+        parser.error(str(exc))
+    print(json.dumps(result, indent=2, allow_nan=False))
     raise SystemExit(0 if result['passed'] else 1)

@@ -1,0 +1,9 @@
+# Voice benchmark integrity engineering checkpoint — 2026-12-17
+
+Isolated candidate code revision: `f6a04597de02dbe2b3a0b91de8536b0d25712691`, based on engineering/twilio-memory-diagnostics at `2dfefb6074ab78de1725e462bada97103feb432f`.
+- Reject duplicate normalized text and duplicate nonempty model-token sequences within and across benchmark files and against the declared training examples. Enforce training separation when the voice benchmark command itself runs. This is not semantic leakage detection or independent label verification.
+- Checked all three unmodified authored benchmark files (24 + 20 + 24 = 68 rows); no matching normalized text or token-sequence overlap against the supplied TRAINING corpus or each other. This is a data-integrity result, not detection accuracy.
+- Handle the documented relay end event without crashing; reject unexpected response types instead of silently counting them as non-alerts.
+- 17/17 local targeted tests pass using Python 3.13.5. Actual benchmark loader/tokenizer and command path executed; triage and RelaySession were explicitly mocked in command-contract tests. No real Twilio call or full relay suite executed. Combined statement/branch coverage in benchmark_data.py and voice_benchmark.py: 86% (not full-product coverage); still below our target.
+- Code commits: `7c7c19a562345d38dd7f3e0327b76b3ff9aa6380`, `f6a04597de02dbe2b3a0b91de8536b0d25712691`; changed blobs matched locally tested bytes. Zero additional paid services invoked. Do not modify commercial or hackathon branches.
+- Next: restore exact agentic/engine/arabic_context/twilio_relay modules and run full local relay/benchmark suite; test benchmark rejection/threshold/exit paths and recalculate coverage; assess generalization on independent authorized data, real ASR/interrupt latency only when free Twilio access is available. Do not certify 10/10.

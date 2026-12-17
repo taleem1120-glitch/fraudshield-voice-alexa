@@ -56,8 +56,13 @@ for language, expected, speech in cases:
     session = RelaySession()
     session.handle({"type": "setup", "callSid": "CA" + "a"*32})
     answer = session.handle({"type": "prompt", "last": True, "voicePrompt": speech})
-    candidate_alert = bool(session.pending) or answer.startswith((
-        "This request has warning signs", "توجد إشارات تستحق الانتباه"))
+    if isinstance(answer, str):
+        candidate_alert = bool(session.pending) or answer.startswith((
+            "This request has warning signs", "توجد إشارات تستحق الانتباه"))
+    elif answer == {"type": "end", "handoffData": "{}"} and not session.pending:
+        candidate_alert = False
+    else:
+        parser.error("Unexpected relay benchmark response")
     results.append((language, expected, baseline_alert, candidate_alert))
 
 for subset in (*dict.fromkeys(row[0] for row in results), "all"):

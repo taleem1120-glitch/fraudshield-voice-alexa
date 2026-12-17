@@ -9,6 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from agentic import triage
 from twilio_relay import RelaySession
 from evaluation.benchmark_data import read_cases
+from voice_intent import TRAINING
 
 
 def wilson_interval(successes, size):
@@ -44,7 +45,7 @@ parser.add_argument("--generalization-gate", action="store_true",
                     help="Require Wilson 95%% recall lower bound >= 0.95 and FPR upper bound <= 0.05")
 args = parser.parse_args()
 try:
-    cases = read_cases(args.cases)
+    cases = read_cases(args.cases, training=TRAINING)
 except (OSError, ValueError, RecursionError) as exc:
     parser.error(str(exc))
 results = []

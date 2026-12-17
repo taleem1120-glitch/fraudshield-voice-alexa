@@ -12,7 +12,7 @@ from evaluation.benchmark_data import read_cases
 from voice_intent import TRAINING
 
 
-def wilson_interval(successes, size):
+def wilson_interval(successes, size, *, rounded=True):
     if not size:
         return None
     z = 1.959963984540054
@@ -20,7 +20,8 @@ def wilson_interval(successes, size):
     denominator = 1 + z * z / size
     center = (rate + z * z / (2 * size)) / denominator
     radius = z * sqrt(rate * (1 - rate) / size + z * z / (4 * size * size)) / denominator
-    return [round(max(0, center - radius), 6), round(min(1, center + radius), 6)]
+    bounds = [max(0, center - radius), min(1, center + radius)]
+    return [round(value, 6) for value in bounds] if rounded else bounds
 
 
 def score(rows):
@@ -37,12 +38,19 @@ def score(rows):
                                fpr=wilson_interval(fp, fp+tn)))
 
 
+def nonnegative_int(value):
+    number = int(value)
+    if number < 0:
+        raise argparse.ArgumentTypeError("expected a nonnegative integer")
+    return number
+
+
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("cases", nargs="?", type=Path, default=Path(__file__).with_name("voice_cases.json"))
-parser.add_argument("--max-false-positives", type=int)
-parser.add_argument("--max-false-negatives", type=int)
+parser.add_argument("--max-false-positives", type=nonnegative_int)
+parser.add_argument("--max-false-negatives", type=nonnegative_int)
 parser.add_argument("--generalization-gate", action="store_true",
-                    help="Require Wilson 95%% recall lower bound >= 0.95 and FPR upper bound <= 0.05")
+                    help="Require Wilson 95%% recall lower bound >= 0.95 and FPR upper bound <= 0.05 for each subset and all cases")
 args = parser.parse_args()
 try:
     cases = read_cases(args.cases, training=TRAINING)
@@ -65,13 +73,15 @@ for language, expected, speech in cases:
         parser.error("Unexpected relay benchmark response")
     results.append((language, expected, baseline_alert, candidate_alert))
 
+candidate_by_subset = {}
 for subset in (*dict.fromkeys(row[0] for row in results), "all"):
     rows = [row for row in results if subset == "all" or row[0] == subset]
+    candidate_by_subset[subset] = score([(r[1], r[3]) for r in rows])
     print(json.dumps({"subset": subset, "cases": len(rows),
                       "baseline": score([(r[1], r[2]) for r in rows]),
-                      "candidate": score([(r[1], r[3]) for r in rows])}))
+                      "candidate": candidate_by_subset[subset]}))
 
-totals = score([(row[1], row[3]) for row in results])
+totals = candidate_by_subset["all"]
 failures = [
     f"{label}: observed {totals[key]}, maximum {limit}"
     for key, label, limit in (
@@ -81,11 +91,12 @@ failures = [
     if limit is not None and totals[key] > limit
 ]
 if args.generalization_gate:
-    intervals = totals["wilson_95"]
-    recall, fpr = intervals["recall"], intervals["fpr"]
-    if recall is None or recall[0] < 0.95:
-        failures.append(f"recall 95% lower bound: {recall}, required >= 0.95")
-    if fpr is None or fpr[1] > 0.05:
-        failures.append(f"false-positive 95% upper bound: {fpr}, required <= 0.05")
+    for subset, metrics in candidate_by_subset.items():
+        recall = wilson_interval(metrics["tp"], metrics["tp"] + metrics["fn"], rounded=False)
+        fpr = wilson_interval(metrics["fp"], metrics["fp"] + metrics["tn"], rounded=False)
+        if recall is None or recall[0] < 0.95:
+            failures.append(f"{subset}: recall 95% lower bound: {recall}, required >= 0.95")
+        if fpr is None or fpr[1] > 0.05:
+            failures.append(f"{subset}: false-positive 95% upper bound: {fpr}, required <= 0.05")
 if failures:
     sys.exit("Transcript regression gate failed: " + "; ".join(failures))
